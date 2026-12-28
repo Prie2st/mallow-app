@@ -206,6 +206,61 @@ main.app {
   & .select-control select:disabled + svg {
     opacity: 0.5;
   }
+  /* Our own menu, on the real select. Browsers without this show their default one. */
+  @supports (appearance: base-select) {
+    & .select-control select,
+    & .select-control select::picker(select) {
+      appearance: base-select;
+    }
+    & .select-control select {
+      align-items: center;
+    }
+    & .select-control select::picker-icon {
+      display: none;
+    }
+    & .select-control > svg {
+      transition: transform 0.2s var(--ease);
+    }
+    & .select-control:has(select:open) > svg {
+      transform: translateY(-50%) rotate(180deg);
+    }
+    & .select-control select::picker(select) {
+      min-width: anchor-size(width);
+      max-width: calc(100vw - 32px);
+      max-height: min(420px, 60dvh);
+      margin-block: 8px;
+      padding: 6px;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: white;
+      box-shadow: 0 16px 48px rgb(17 18 19 / 0.16);
+      scrollbar-width: thin;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      & .select-control select::picker(select) {
+        animation: tfReveal 0.2s var(--ease);
+      }
+    }
+    & .select-control option {
+      min-height: 44px;
+      padding: 8px 14px;
+      gap: 20px;
+      border-radius: 14px;
+      cursor: pointer;
+    }
+    & .select-control option:is(:hover, :focus-visible) {
+      background: var(--bg);
+      outline: none;
+    }
+    & .select-control option:checked {
+      font-weight: 625;
+    }
+    & .select-control option::checkmark {
+      order: 1;
+      margin-inline-start: auto;
+      color: var(--brand);
+    }
+  }
   @media (forced-colors: active) {
     & .select-control select {
       appearance: auto;
