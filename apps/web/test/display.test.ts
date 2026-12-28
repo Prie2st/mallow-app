@@ -32,6 +32,15 @@ test("a shop owes what its latest event says", () => {
   assert.deepEqual([...left], [["A", 0n], ["B", 40n], ["C", 106n], ["D", 0n]]);
 });
 
+test("a late or written-off shop still owes when the vault says so", () => {
+  const e = (kind: string, till: string, data: Record<string, string>) => ({ kind, ledger: 1, time: "", tx: "", data: { till, ...data } });
+  const left = owing([
+    e("late", "A", { remaining: "53" }), e("written_off", "B", { principal_lost: "30", covered: "20", remaining: "53" }),
+    e("late", "B", { remaining: "53" }), e("repayment", "C", { remaining: "7" }), e("written_off", "C", { principal_lost: "50", covered: "0", remaining: "53" }),
+  ]);
+  assert.deepEqual([...left], [["A", 53n], ["B", 53n], ["C", 7n]]);
+});
+
 test("each workspace screen has its own title", () => {
   assert.equal(pageTitle("/merchant/"), "My till · Mallow");
   assert.equal(pageTitle("/merchant", "?view=store&tab=Orders"), "Orders · Mallow");

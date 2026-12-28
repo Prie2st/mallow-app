@@ -35,7 +35,7 @@ const fail = (s) => {
   process.exit(1);
 };
 
-const deployment = JSON.parse(readFileSync(join(root, "deployments", "testnet.json"), "utf8"));
+const deployment = JSON.parse(readFileSync(process.env.DEPLOYMENT ?? join(root, "deployments", "testnet.json"), "utf8"));
 const RPC_URL = process.env.RPC_URL ?? "https://soroban-testnet.stellar.org";
 const server = new rpc.Server(RPC_URL);
 const PASSPHRASE = Networks.TESTNET;

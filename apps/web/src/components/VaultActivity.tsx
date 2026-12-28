@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Icon, LoadState } from "./Workspace";
 import { usePoll } from "./ui";
-import { EXPLORER_CONTRACT, EXPLORER_TX } from "../lib/config";
+import { EXPLORER_CONTRACT, EXPLORER_TX, PROTECTION } from "../lib/config";
+import { vault } from "../lib/contracts";
+import { Standing } from "@mallow/vault";
 import { shortAddr, roundedUsd, usd } from "../lib/money";
 import { tillInfo } from "../lib/tillinfo";
 import { Secret, useMask } from "./Secret";
@@ -14,6 +16,21 @@ interface TillRow {
   tips: string;
   refunds: string;
   orders: number;
+}
+
+/** What the vault thinks of a shop. Null on the first vault, or if it can't be read. */
+async function standingOf(till: string) {
+  const v = vault();
+  if (!v) return null;
+  try {
+    const [record, advance] = await Promise.all([v.till_record({ till }), v.advance({ till })]);
+    const standing = advance.result?.standing;
+    if (standing === Standing.WrittenOff) return "Written off";
+    if (standing === Standing.Late) return "Late";
+    return record.result?.approved ? "Checked by Mallow" : "Not checked, so it can’t borrow";
+  } catch {
+    return null;
+  }
 }
 
 /** Shown when this copy of the app was set up after Stellar dropped the vault's first events. */
@@ -73,6 +90,7 @@ export function Businesses() {
       const debts = owing(loans);
       const tills = await Promise.all(directory.tills.map(async (t) => ({
         ...t, owes: debts.get(t.till) ?? 0n, name: await tillInfo(t.till).then((i) => i.name).catch(() => null),
+        standing: await standingOf(t.till),
       })));
       return { tills, unlisted: directory.unlisted, partial: !!directory.partial };
     },
@@ -83,7 +101,9 @@ export function Businesses() {
   const { listed, hidden } = rankBusinesses(data.tills);
   return (
     <div className="merchants">
-      <p data-guide="businesses">Every shop here can borrow from the vault once it has regular sales. You lend to the vault, not to one shop.</p>
+      <p data-guide="businesses">{PROTECTION
+        ? "Shops can borrow from the vault once Mallow has checked them and they have regular sales."
+        : "Every shop here can borrow from the vault once it has regular sales."} You lend to the vault, not to one shop.</p>
       {data.tills.length === 0 && <p>{data.partial ? "No new shops yet." : "No shops yet."}</p>}
       <table className="table">
         <thead>
@@ -100,6 +120,7 @@ export function Businesses() {
                 <a title={t.till} href={EXPLORER_CONTRACT + t.till} target="_blank" rel="noreferrer">
                   {t.name ?? shortAddr(t.till)}
                 </a>
+                {t.standing && <small>{t.standing}</small>}
               </td>
               <td>
                 <Secret>{usd(t.sales)}</Secret>
@@ -131,7 +152,14 @@ function describe(e: VaultEvent, mask: (amount: string) => string): string {
     case "repaid_in_full":
       return `Shop ${till} finished paying back`;
     case "written_off":
-      return `Shop ${till} didn’t pay back · ${mask(usd(String(d.principal_lost)))} lost`;
+      return `Shop ${till} didn’t pay back · ${mask(usd(String(d.principal_lost)))} lost` +
+        (BigInt(String(d.covered ?? 0)) > 0n ? ` · ${mask(usd(String(d.covered)))} paid by the reserve` : "");
+    case "late":
+      return `Shop ${till} is late · ${mask(usd(String(d.remaining)))} to go`;
+    case "reviewed":
+      return d.approved ? `Mallow checked shop ${till}` : `Mallow stopped shop ${till} from borrowing again`;
+    case "reserve_added":
+      return `${shortAddr(String(d.from))} added ${mask(roundedUsd(BigInt(String(d.amount))))} to the safety reserve`;
     case "deposit":
       return `Lender ${shortAddr(String(d.lp))} added ${mask(roundedUsd(BigInt(String(d.amount))))}`;
     case "withdraw":

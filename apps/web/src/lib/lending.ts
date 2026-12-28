@@ -44,14 +44,14 @@ export function positionTotals(events: VaultEvent[], address: string, shares: bi
   return { deposited, withdrawn, earnings: value + withdrawn - deposited };
 }
 
-/** What each shop still has to pay back, from its latest event. */
+/** What each shop still has to pay back, from its latest event. The first vault let go of debts it wrote off. */
 export function owing(events: VaultEvent[]) {
   const left = new Map<string, bigint>();
   for (const { kind, data } of events) {
     const till = String(data.till ?? "");
     if (!till || left.has(till)) continue;
     left.set(till, kind === "advance" ? BigInt(data.principal ?? 0) + BigInt(data.fee ?? 0)
-      : kind === "repayment" ? BigInt(data.remaining ?? 0) : 0n);
+      : BigInt(data.remaining ?? 0));
   }
   return left;
 }

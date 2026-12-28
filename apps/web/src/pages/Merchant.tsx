@@ -1,4 +1,5 @@
 import { ErrorPopup } from "../components/ErrorPopup";
+import { Standing } from "@mallow/vault";
 import { Link, useLocation, useOutletContext, useNavigate, useSearchParams } from "react-router-dom";
 import { Register } from "./Sale";
 import { MerchantStore } from "./MerchantStore";
@@ -10,10 +11,10 @@ import { stage, tookCancel } from "../lib/approval";
 
 import { tillHistory } from "../lib/tillinfo";
 import { ActionStatus, Progress, useAction, usePoll } from "../components/ui";
-import { capital, factory, send, till } from "../lib/contracts";
+import { capital, factory, send, till, vault } from "../lib/contracts";
 import { tokenBalance } from "../lib/chain";
-import { DEPLOYMENT, EXPLORER_CONTRACT } from "../lib/config";
-import { fromUnits, roundedUsd, shortAddr, usd } from "../lib/money";
+import { DEPLOYMENT, EXPLORER_CONTRACT, PROTECTION } from "../lib/config";
+import { duration, fromUnits, roundedUsd, shortAddr, usd } from "../lib/money";
 import type { Wallet } from "../lib/wallet";
 import { ActivityCard, ShopCard } from "../components/MerchantExtras";
 import { Local } from "../components/Local";
@@ -86,6 +87,8 @@ interface Snapshot {
   owed: bigint;
   advance: { principal: bigint; fee: bigint; repaid: bigint } | null;
   wallet: bigint;
+  /** Where the shop stands with a vault that protects lenders. */
+  standing: { approved: boolean; blocked: boolean; late: boolean; writtenOff: boolean; bySales: bigint; byRecord: bigint; byVault: bigint } | null;
 }
 
 function Dashboard({ wallet, tillId }: { wallet: Wallet; tillId: string }) {
@@ -98,7 +101,8 @@ function Dashboard({ wallet, tillId }: { wallet: Wallet; tillId: string }) {
     async () => {
       const t = till(tillId);
       const c = capital();
-      const [balance, idle, invested, keepIdle, stats, limit, owed, adv, walletBal] = await Promise.all([
+      const v = vault();
+      const [balance, idle, invested, keepIdle, stats, limit, owed, adv, walletBal, record, terms, current] = await Promise.all([
         t.balance().then((x) => x.result),
         t.idle().then((x) => x.result),
         t.invested().then((x) => x.result),
@@ -108,6 +112,9 @@ function Dashboard({ wallet, tillId }: { wallet: Wallet; tillId: string }) {
         c.owed({ till: tillId }).then((x) => x.result),
         c.advance({ till: tillId }).then((x) => x.result),
         tokenBalance(wallet.address),
+        v?.till_record({ till: tillId }).then((x) => x.result),
+        v?.terms({ till: tillId }).then((x) => x.result),
+        v?.advance({ till: tillId }).then((x) => x.result),
       ]);
       return {
         balance: BigInt(balance),
@@ -122,6 +129,17 @@ function Dashboard({ wallet, tillId }: { wallet: Wallet; tillId: string }) {
           ? { principal: BigInt(adv.principal), fee: BigInt(adv.fee), repaid: BigInt(adv.repaid) }
           : null,
         wallet: walletBal,
+        standing: record && terms
+          ? {
+              approved: record.approved,
+              blocked: record.blocked,
+              late: current?.standing === Standing.Late,
+              writtenOff: current?.standing === Standing.WrittenOff,
+              bySales: BigInt(terms.by_sales),
+              byRecord: BigInt(terms.by_record),
+              byVault: BigInt(terms.by_vault),
+            }
+          : null,
       };
     },
     10000,
@@ -346,6 +364,13 @@ function OrderQueue({ wallet, tillId }: { wallet: Wallet; tillId: string }) {
   );
 }
 
+/** Names the lowest of the caps on a shop's next advance. */
+function limitedBy({ approved, bySales, byRecord, byVault }: NonNullable<Snapshot["standing"]>) {
+  if (!approved || (bySales <= byRecord && bySales <= byVault)) return "Based on recent sales";
+  if (byVault < byRecord) return "The most the vault can lend one shop now";
+  return byRecord <= BigInt(PROTECTION?.first_advance ?? 0) ? "First advances start small" : "Based on what you’ve repaid before";
+}
+
 function AdvanceCard({
   wallet,
   tillId,
@@ -361,16 +386,29 @@ function AdvanceCard({
   const cfg = DEPLOYMENT.capitalConfig;
   const hidden = useHidden();
   const a = s.advance;
+  const st = s.standing;
   return (
     <>
       <h1>Cash advances</h1>
       <div className="balance" data-guide="advance">
         <span className="with-eye">{a ? "Left to repay" : "Available advance"} <HideAmounts /></span>
         <strong><Secret>{exact(a ? s.owed : s.limit)}</Secret></strong>
-        <small>{a ? "Automatic repayments" : "Based on recent sales"}</small>
+        <small>{a ? "Automatic repayments" : st ? limitedBy(st) : "Based on recent sales"}</small>
       </div>
       {a ? (
         <>
+          {PROTECTION && st?.late && (
+            <p className="notice">
+              This advance is late. Make sales or repay from your wallet to catch up. After {duration(PROTECTION.write_off_after_secs)} without
+              repayments, it’s written off and you can’t borrow again until you’ve repaid it and Mallow has checked your shop.
+            </p>
+          )}
+          {st?.writtenOff && (
+            <p className="notice">
+              This advance was written off because repayments stopped. You still owe the rest, and {cfg.repay_bps / 100}% of
+              each sale goes toward it. After that, Mallow has to check your shop before you can borrow again.
+            </p>
+          )}
           <button className="primary big" disabled={!s.wallet || !s.owed} onClick={() => show("repay")}>
             Repay from wallet
           </button>
@@ -388,6 +426,13 @@ function AdvanceCard({
             <button className="primary big" onClick={() => show("take")}>
               Take an advance
             </button>
+          ) : st && !st.approved ? (
+            <p className="notice">
+              Mallow checks every shop before it can borrow, to protect the people who lend. Yours {st.blocked ? "needs a new check" : "hasn’t been checked yet"}.
+              Keep selling in the meantime.
+            </p>
+          ) : st && st.bySales > 0n ? (
+            <p className="notice">The vault can’t lend you anything right now. Try again when other shops have paid back.</p>
           ) : (
             <p className="notice">
               To qualify, make a sale in at least {cfg.min_active_periods} of the last {cfg.window_periods} sales periods. Each period lasts {DEPLOYMENT.periodSecs / 60} minutes in test mode.
@@ -398,6 +443,9 @@ function AdvanceCard({
           </Line>
           <Line label="Recent sales"><Secret>{usd(s.sales)}</Secret></Line>
           <Line label="Flat fee">{cfg.fee_bps / 100}%</Line>
+          {st?.approved && (
+            <Line label="Your limit so far" hint="Repay on time and it can double"><Secret>{usd(st.byRecord)}</Secret></Line>
+          )}
         </>
       )}
       <Line label="Automatic repayment">{cfg.repay_bps / 100}% of each sale</Line>
@@ -439,6 +487,12 @@ function AdvanceCard({
                 <Line label="Flat fee">{exact(fee)}</Line>
                 <Line label="Total repayment">{exact(value + fee)}</Line>
                 <p>{cfg.repay_bps / 100}% of each sale goes toward repayment.</p>
+                {PROTECTION && (
+                  <p>
+                    If nothing is repaid for {duration(PROTECTION.late_after_secs)}, the advance is late. After {duration(PROTECTION.write_off_after_secs)} it’s
+                    written off and you can’t borrow again until you’ve repaid it.
+                  </p>
+                )}
                 <p className="small">
                   <b>What’s public</b> · Anyone can see your sales, this advance and its repayments on Stellar. Lenders
                   also see advances and repayments in Mallow.

@@ -21,6 +21,8 @@ This guide covers the Stellar testnet deployment, contract behavior, integration
 | Repayment | 10% of each incoming payment until principal + fee is repaid |
 | Default handling | admin can write off an advance: the unpaid principal is a loss for LPs and the till is blocked from new advances |
 
+These are the terms of the vault that is live now. [Protecting lenders](#protecting-lenders) describes its successor.
+
 A "period" is one week in a real deployment. The demo deployment uses **1-hour periods** so the whole flow can be shown in a day; this is a deploy-time setting (`PERIOD_SECS`), not a code change.
 
 ## Contracts
@@ -31,6 +33,7 @@ All contracts are Rust / Soroban SDK 30, in [`contracts/`](../contracts).
 |---|---|
 | [`till`](../contracts/till/src/lib.rs) | One per merchant. `pay` / `pay_tip`, `refund`, `sync`, repayment split, sales history per period, `withdraw`, yield via Blend (`rebalance`, `set_keep_idle`), shop name (`set_name`), `version`. |
 | [`capital`](../contracts/capital/src/lib.rs) | LP vault (`deposit`/`withdraw`, shares), underwriting (`limit`), `request_advance`, automatic and manual repayment, `write_off`. |
+| [`vault`](../contracts/vault/src/lib.rs) | The successor to `capital`, with [lender protections](#protecting-lenders). Same calls from the till and the factory. Tested, but the live app doesn't use it yet. |
 | [`factory`](../contracts/factory/src/lib.rs) | Deploys one till per merchant and registers it with the vault, so the vault only lends to tills running this code. |
 | [`mock_blend`](../contracts/mock_blend/src/lib.rs) | Minimal stand-in for a Blend v2 pool (supply/withdraw), with the exact types of the live pool. Used in tests, and as a labelled fallback on testnet. |
 | [`usdc_swap`](../contracts/usdc_swap/src/lib.rs) | **Testnet only.** CCTP mints Circle's test USDC on Stellar, while the Blend testnet pool (and so our tills) use Blend's test USDC. This swaps 1:1 from a reserve, and `pay` / `deposit` swap and pay a till / fund the vault in one call. Not needed on mainnet, where both are the same USDC. |
@@ -67,6 +70,49 @@ Merchants, customers and lenders can all sign in with a **passkey**. [Smart Acco
 With **Remember this browser for 30 days** checked, Mallow reopens the wallet in the same browser profile after verifying it on Stellar. Each successful restore renews the 30-day session for that wallet. Transactions still require passkey approval. Uncheck this option on shared computers, use **Disconnect wallet** to end a session, or visit `/reset` to clear all saved wallets in this browser.
 
 The relayer only sponsors calls to this deployment's contracts (token, vault, factory, tills checked by their on-chain code hash, the testnet USDC swap and Circle's CCTP forwarder) and the creation of smart-account wallets; anything else is refused. It is rate-limited per IP.
+
+## Protecting lenders
+
+The live vault trusts a till's sales. Someone could pay their own till, withdraw the money and pay it in again until the sales look good enough to borrow against. [`contracts/vault`](../contracts/vault/src/lib.rs) closes that gap and limits what any one bad advance can cost. It works with the till and factory code that is live today.
+
+| Rule | Setting | Why |
+|---|---|---|
+| Approval | The admin approves each shop once (`review`) | Sales can be faked and new wallets are free, so neither proves a shop is real. |
+| Growing limit | First advance up to 50 USDC, then up to twice the largest one repaid on time | A shop has to repay before it can owe more. Advances repaid within one period don't count. |
+| One shop's share | 5% of the vault | One loss stays small. |
+| Total lent | 70% of the vault | Lenders can still cash out. Setting it to 0 stops new advances. |
+| Safety reserve | 20% of each fee, until the reserve holds 10% of the vault | It pays for losses before lenders do. Anyone can add to it with `add_reserve`. Nobody can withdraw it. |
+| Late | 1 day without repaying at least 1% of the debt | Anyone can call `flag_late`. The unpaid part leaves the share price at once, so lenders who leave early don't dodge the loss. |
+| Written off | 7 days without repaying at least 1% of the debt | Anyone can call `write_off`. The shop is blocked but still owes, and its till keeps sending 10% of each sale. |
+
+The sales rules, the 6% fee and the 5,000 USDC cap stay the same. The late times suit hourly test periods. With weekly periods they would be weeks. The [keeper](../apps/keeper/src/index.ts) calls `flag_late` and `write_off` when they are due.
+
+These rules reduce losses. They don't rule them out: advances have no collateral, an approved shop can still stop selling through its till, and approval is a person's judgement. The admin can also change the settings.
+
+**Try it.** [`deployments/testnet-protected.json`](../deployments/testnet-protected.json) has these settings and Blend's test USDC. Its vault starts empty, so add money first.
+
+```bash
+DEPLOYMENT="$PWD/deployments/testnet-protected.json" npm run demo
+npm run shops                          # in a second terminal: every shop and where it stands
+npm run shops -- approve C…            # needs the admin key of that deployment
+```
+
+Without that key, deploy your own copy with `VAULT=protected YIELD=blend ./scripts/deploy.sh`.
+
+**Seen on testnet.** We ran the whole cycle on a [trial copy](../deployments/testnet-protected-trial-2026-12-28.json) with 1-minute periods, 2 minutes to late and 4 to written off.
+
+| What | Transaction |
+|---|---|
+| A shop was approved | [`c2df655b…`](https://stellar.expert/explorer/testnet/tx/c2df655b49cff797bdada9b943116924bc001604b328074801509600784b0383) |
+| It borrowed 50 USDC, its first limit | [`59849327…`](https://stellar.expert/explorer/testnet/tx/598493275af0b5db1ceb39057f9da3771763a5e970692677233c84569f2b74df) |
+| One 600 USDC sale repaid it, and its limit rose to 100 USDC | [`f23ddc70…`](https://stellar.expert/explorer/testnet/tx/f23ddc70cb78153e75c6fa91ee60c4e96b27f412073b0068db5522b0f360b45d) |
+| The keeper flagged another shop that had stopped repaying | [`ab0b6f89…`](https://stellar.expert/explorer/testnet/tx/ab0b6f89dd35d03c3633afc0ace14d876a1b2d6552cf4c1c21afcba9fd1a56f4) |
+| It was written off: the reserve paid 20.60 USDC and lenders lost 29.40 | [`21ea6440…`](https://stellar.expert/explorer/testnet/tx/21ea644069ca01db915b7e0f3a8802bdf9b02a6b2c403489cd4b2f8a1b9cb3a2) |
+| It sold again, and 50 USDC of that sale went to its debt | [`94f89785…`](https://stellar.expert/explorer/testnet/tx/94f89785dc34316a3d3927e3639035285fbeb4362c3ff80dfcb7aee60f883f8e) |
+
+A third shop with 600 USDC of sales and no approval was refused.
+
+**Before the live app can switch.** The live tills are tied to the live vault for good. Their owners would open new tills, lenders would move their money, and open advances would have to be repaid first.
 
 ## Cross-chain deposits with Circle CCTP
 
@@ -169,7 +215,7 @@ The trial's other transactions (passkey relayer, tips and refunds in the browser
 - [x] Separate production passkey test on 2026-12-24 with virtual authenticators in desktop and mobile browser layouts. Verified [sponsored checkout](https://stellar.expert/explorer/testnet/tx/8861429801d151f028e49d6e12a5f7ce0177ea70749d6d45c56be093b41f0eab), returning customers paying by QR, [refunds](https://stellar.expert/explorer/testnet/tx/fe71f0d2fa0749a97576966eacc1dc8be0b18296ba35fad45bb2057d4b6e6202) and merchant analytics.
 - [x] Pickup storefronts with shareable catalogues, carts, order tracking and sales analytics. Tested a 14.75 test USDC purchase through pickup using demo wallets. On the production site, tested the passkey journey with a virtual authenticator on 2026-12-23: sponsored wallet creation, store sign-in, a tipped 7.80 test USDC purchase, a QR purchase after signing in on a second browser, a partial and a full refund, pickup and analytics. Browser extension sign-in for store management has not been tested.
 - [x] Till, Capital vault, Factory and mock pool contracts
-- [x] 43 integration tests, run against the compiled wasm: payments and duplicate orders, direct-transfer accounting, period bucketing, underwriting limits, full advance lifecycle with automatic repayment, repayment can't be bypassed, LP share price and liquidity limits, write-offs, yield accrual and auto-divest on withdraw, factory deployment, the testnet USDC swap (1:1, pay-through with repayment split, vault deposit, reserve limit), tips (recorded, split for repayment), refunds (partial/full, over-refund and unknown orders rejected, merchant-only, pulled from Blend, removed from underwriting), shop name
+- [x] 62 integration tests, run against the compiled wasm: payments and duplicate orders, direct-transfer accounting, period bucketing, underwriting limits, full advance lifecycle with automatic repayment, repayment can't be bypassed, LP share price and liquidity limits, write-offs, yield accrual and auto-divest on withdraw, factory deployment, the testnet USDC swap (1:1, pay-through with repayment split, vault deposit, reserve limit), tips (recorded, split for repayment), refunds (partial/full, over-refund and unknown orders rejected, merchant-only, pulled from Blend, removed from underwriting), shop name
 - [x] Typed TypeScript clients generated from the contracts ([`packages/`](../packages))
 - [x] Testnet deploy script ([`scripts/deploy.sh`](../scripts/deploy.sh)) and keeper bot ([`apps/keeper`](../apps/keeper))
 - [x] Full end-to-end run on testnet against the **real Blend pool** (trial deployment on 2026-12-15: till creation, LP deposit, payments, advance, automatic repayment from a sale and from a plain transfer, yield deposit into Blend, withdrawal back out of Blend), plus the keeper discovering the till and syncing a direct transfer. Reproducible with [`scripts/smoke.sh`](../scripts/smoke.sh).
@@ -238,6 +284,7 @@ stellar keys generate mallow-admin --network testnet --fund   # once
 YIELD=blend ./scripts/deploy.sh    # real Blend testnet pool + its test USDC
 # or
 YIELD=mock  ./scripts/deploy.sh    # own test USDC + mock pool
+# add VAULT=protected to either for the vault with lender protections
 ```
 Writes `deployments/testnet.json`. Then, for cross-chain deposits:
 ```bash
@@ -290,6 +337,7 @@ export CARGO_TARGET_DIR=C:/rust-target
 - **History availability.** PostgreSQL retains indexed events across redeployments. An outage longer than Stellar RPC retention can leave new events unavailable until an archive is connected. The local SQLite demo requires a persistent filesystem.
 - **Exchange rates are for display.** Reflector's testnet feed covers 8 currencies (no NGN or KES there yet).
 - **Period boundaries.** A till buckets sales by period. If a period ends between a transaction's simulation and its execution, the transaction fails once; the app re-simulates and retries.
+- **Faked sales.** The live vault can't tell a real customer from an owner paying their own till. [Protecting lenders](#protecting-lenders) describes the vault that addresses this. The live app doesn't use it yet.
 - **Bypass risk.** Repayment is enforced on all money that reaches the till. A merchant could still ask customers to pay a different address. Like card-processor merchant cash advances (Stripe Capital, Shopify Capital), the protection is economic: limits grow with history, and bypassing loses access to future credit. The admin can write off and block a till.
 - **Underwriting is deliberately simple** (a share of recent sales). It is a starting point, not a credit model.
 

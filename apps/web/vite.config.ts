@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -5,6 +6,12 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   define: { global: "globalThis" },
+  // DEPLOYMENT: another deployments/*.json to run the app on. The API reads it too.
+  resolve: {
+    alias: process.env.DEPLOYMENT
+      ? [{ find: /^.*\/deployments\/testnet\.json$/, replacement: resolve(process.env.DEPLOYMENT) }]
+      : [],
+  },
   server: {
     port: 5173,
     // API_PORT: where apps/server listens (its PORT), 8787 by default.

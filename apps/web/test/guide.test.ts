@@ -20,6 +20,12 @@ test("everything the guide points at exists on a page", () => {
   }
 });
 
+test("the guide only promises checks and a reserve where the vault has them", () => {
+  const text = (t: typeof terms & { protected?: boolean }) => JSON.stringify(topics(t));
+  assert.doesNotMatch(text(terms), /reserve|Mallow has checked|Mallow also checks/);
+  assert.match(text({ ...terms, protected: true }), /safety reserve[^]*Mallow has checked[^]*Mallow also checks/);
+});
+
 test("a tour stays on one page, so its next stop is always there", () => {
   for (const stops of Object.values(tours(terms))) assert.equal(new Set(stops.map((s) => s.to)).size, 1);
 });

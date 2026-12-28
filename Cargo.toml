@@ -4,6 +4,7 @@ members = [
     "contracts/interfaces",
     "contracts/till",
     "contracts/capital",
+    "contracts/vault",
     "contracts/factory",
     "contracts/mock_blend",
     "contracts/usdc_swap",

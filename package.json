@@ -17,6 +17,7 @@
     "test:contracts": "bash scripts/test.sh",
     "bindings": "bash scripts/bindings.sh",
     "build:clients": "npm run build --workspaces --if-present",
+    "shops": "node scripts/shops.mjs",
     "keeper": "npm run start -w @mallow/keeper",
     "web": "npm run dev -w @mallow/web",
     "api": "npm run start -w @mallow/server"

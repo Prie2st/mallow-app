@@ -19,6 +19,7 @@
     "@mallow/factory": "*",
     "@mallow/till": "*",
     "@mallow/usdc-swap": "*",
+    "@mallow/vault": "*",
     "buffer": "6.0.3",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",

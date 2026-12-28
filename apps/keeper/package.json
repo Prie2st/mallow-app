@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.4.0",
-    "@mallow/till": "*"
+    "@mallow/till": "*",
+    "@mallow/vault": "*"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

@@ -37,5 +37,21 @@ export const DEPLOYMENT = deployment as {
     window_periods: number;
     min_active_periods: number;
     max_advance: string;
-  };
+  } & Partial<Protection>;
 };
+
+/** The extra terms of a vault with lender protections (contracts/vault). */
+interface Protection {
+  first_advance: string;
+  trust_after_secs: number;
+  max_shop_bps: number;
+  max_lent_bps: number;
+  reserve_bps: number;
+  reserve_target_bps: number;
+  late_after_secs: number;
+  write_off_after_secs: number;
+}
+
+/** Null when the deployment runs the first vault, which has none of them. */
+export const PROTECTION =
+  DEPLOYMENT.capitalConfig.max_shop_bps === undefined ? null : (DEPLOYMENT.capitalConfig as Protection);

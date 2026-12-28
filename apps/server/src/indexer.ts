@@ -47,6 +47,9 @@ const TOPIC_FIELDS: Record<string, string[]> = {
   repayment: ["till"],
   repaid_in_full: ["till"],
   written_off: ["till"],
+  late: ["till"],
+  reviewed: ["till"],
+  reserve_added: ["from"],
   // factory
   till_created: ["merchant"],
   // usdc swap
@@ -54,7 +57,7 @@ const TOPIC_FIELDS: Record<string, string[]> = {
 };
 
 /** What a shop's debt to the vault is read from. */
-export const LOAN_KINDS = ["advance", "repayment", "repaid_in_full", "written_off"];
+export const LOAN_KINDS = ["advance", "repayment", "repaid_in_full", "late", "written_off"];
 
 export interface StoredEvent {
   id: string;

@@ -10,6 +10,9 @@ pub mod till {
 pub mod capital {
     soroban_sdk::contractimport!(file = "../../wasm/tillfront_capital.wasm");
 }
+pub mod vault {
+    soroban_sdk::contractimport!(file = "../../wasm/mallow_vault.wasm");
+}
 pub mod factory {
     soroban_sdk::contractimport!(file = "../../wasm/tillfront_factory.wasm");
 }

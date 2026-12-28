@@ -9,7 +9,7 @@ export type Stop = { to: string; at: string; title: string; text: string; must?:
 export type Topic = { question: string; steps: string[]; note?: string; show: { to: string; at: string } };
 
 /** `press` is Click or Tap, whichever suits the device. */
-export type Terms = { fee: string; share: string; periods: string; press: string };
+export type Terms = { fee: string; share: string; periods: string; press: string; /** The vault only lends to shops Mallow has checked, and keeps a reserve. */ protected?: boolean };
 
 const testMoney = "This is test money. It has no real value and can’t be sent to a bank.";
 
@@ -22,7 +22,7 @@ export const topics = (t: Terms): Record<WorkspaceName, Topic[]> => ({
         "If your wallet is empty, choose Get $25 in test USDC.",
         "Enter an amount and confirm.",
       ],
-      note: `Your money joins a vault you share with other lenders. Shops borrow from it and pay back a flat ${t.fee} fee, which lenders share. If a shop never pays back, lenders share that loss.`,
+      note: `Your money joins a vault you share with other lenders. Shops borrow from it and pay back a flat ${t.fee} fee, which lenders share. If a shop never pays back, ${t.protected ? "a safety reserve covers what it can and lenders share the rest" : "lenders share that loss"}.`,
       show: { to: "/lend", at: "deposit" },
     },
     {
@@ -56,7 +56,7 @@ export const topics = (t: Terms): Record<WorkspaceName, Topic[]> => ({
     {
       question: "Can I choose which shop to help?",
       steps: [
-        "No. You lend to the vault, and any shop with regular sales can borrow from it.",
+        `No. You lend to the vault, and any shop ${t.protected ? "that Mallow has checked and that has" : "with"} regular sales can borrow from it.`,
         "Vault lists them, and shows who still owes money.",
       ],
       note: "To follow every loan and payment, open Activity and choose Everyone.",
@@ -110,11 +110,11 @@ export const topics = (t: Terms): Record<WorkspaceName, Topic[]> => ({
     {
       question: "How do I get a cash advance?",
       steps: [
-        `Make sales in at least ${t.periods} sales periods to unlock one.`,
+        `Make sales in at least ${t.periods} sales periods to unlock one.${t.protected ? " Mallow also checks each shop first." : ""}`,
         "Open Advances, choose Take an advance and enter an amount.",
         `${t.share} of each sale then repays it automatically.`,
       ],
-      note: `The fee is a flat ${t.fee}. You can also repay early from your wallet.`,
+      note: `The fee is a flat ${t.fee}. You can also repay early from your wallet.${t.protected ? " First advances are small. Repay on time and you can borrow more next time." : ""}`,
       show: { to: "/merchant?view=advance", at: "advance" },
     },
     {

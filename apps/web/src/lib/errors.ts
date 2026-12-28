@@ -16,6 +16,9 @@ const CAPITAL_ERRORS: Record<number, string> = {
   9: "That's more than your lending balance.",
   10: "This till is blocked from new advances.",
   11: "That's more than what's owed.",
+  13: "Mallow hasn't checked this shop yet.",
+  14: "This shop isn't late.",
+  16: "The vault can't take new money right now.",
 };
 
 const SWAP_ERRORS: Record<number, string> = {

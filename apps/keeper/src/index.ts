@@ -5,8 +5,10 @@
 //      muxed address), call `sync` so they are split and recorded as sales.
 //   2. If the idle balance is above the merchant's keep_idle by more than
 //      MIN_REBALANCE, call `rebalance` to move it into the yield pool.
+//   3. If the vault has late rules (contracts/vault) and the till has stopped
+//      repaying its advance, flag it as late, then write it off.
 //
-// Both calls are permissionless, so the keeper needs no special rights: it
+// All of these calls are permissionless, so the keeper needs no special rights: it
 // only pays transaction fees. Discovered tills are kept in a state file because
 // the public RPC only keeps about 7 days of events.
 //
@@ -18,6 +20,7 @@ import { dirname, resolve } from "node:path";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
 import { basicNodeSigner } from "@stellar/stellar-sdk/contract";
 import { Client as TillClient } from "@mallow/till";
+import { Client as VaultClient, Standing } from "@mallow/vault";
 import { tillCreatedEvents, tokenBalance, type ChainConfig } from "./chain.js";
 
 interface Deployment {
@@ -26,6 +29,9 @@ interface Deployment {
   token: string;
   pool: string;
   factory: string;
+  capital: string;
+  /** The late rules are only there for a vault with lender protections. */
+  capitalConfig: { late_after_secs?: number; write_off_after_secs?: number };
 }
 
 interface State {
@@ -96,6 +102,30 @@ async function discover(state: State) {
   state.nextLedger = nextLedger;
 }
 
+/** Flags or writes off an advance whose shop has stopped repaying. The vault checks the times again. */
+async function chase(tillId: string) {
+  const { late_after_secs: late, write_off_after_secs: writeOff } = deployment.capitalConfig;
+  if (!late || !writeOff) return;
+  const vault = new VaultClient({
+    contractId: deployment.capital,
+    networkPassphrase: chain.networkPassphrase,
+    rpcUrl: chain.rpcUrl,
+    publicKey: keypair.publicKey(),
+    ...signer,
+  });
+  const advance = (await vault.advance({ till: tillId })).result;
+  if (!advance || advance.standing === Standing.WrittenOff) return;
+  const quiet = Math.floor(Date.now() / 1000) - Number(advance.paid_at);
+  // A few seconds of grace, since the ledger clock trails ours.
+  if (quiet >= writeOff + 10) {
+    await (await vault.write_off({ till: tillId })).signAndSend();
+    log(`${tillId}: wrote off its advance`);
+  } else if (quiet >= late + 10 && advance.standing === Standing.Open) {
+    await (await vault.flag_late({ till: tillId })).signAndSend();
+    log(`${tillId}: flagged its advance as late`);
+  }
+}
+
 async function service(tillId: string) {
   const t = till(tillId);
   const balance = await tokenBalance(chain, deployment.token, tillId, keypair.publicKey());
@@ -121,10 +151,12 @@ async function pass(state: State) {
   await discover(state);
   saveState(state);
   for (const id of Object.keys(state.tills)) {
-    try {
-      await service(id);
-    } catch (err) {
-      log(`${id}: ${(err as Error).message}`);
+    for (const job of [service, chase]) {
+      try {
+        await job(id);
+      } catch (err) {
+        log(`${id}: ${(err as Error).message}`);
+      }
     }
   }
 }

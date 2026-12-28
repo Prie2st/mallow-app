@@ -232,7 +232,7 @@ app.get("/api/capital/events", async (c) => {
   const indexedLedger = await indexer.indexedLedger();
   const events = lender
     ? await indexer.lenderEvents(deployment.capital, lender, limit, indexedLedger)
-    : await indexer.latestOf(deployment.capital, ["deposit", "withdraw", ...LOAN_KINDS], limit, indexedLedger);
+    : await indexer.latestOf(deployment.capital, ["deposit", "withdraw", "reviewed", "reserve_added", ...LOAN_KINDS], limit, indexedLedger);
   return c.json({ indexedLedger, events, ...(isPartial() && { partial: true }) });
 });
 

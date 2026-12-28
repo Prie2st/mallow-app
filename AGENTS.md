@@ -14,13 +14,13 @@ One command, Node.js 22.13+ only. It installs dependencies, builds the contract 
 
 | Path | What |
 |---|---|
-| `contracts/` | Soroban contracts (Rust, soroban-sdk 30): `till`, `capital`, `factory`, `usdc_swap` (testnet only), `mock_blend`, shared `interfaces`; integration tests in `contracts/tests` |
+| `contracts/` | Soroban contracts (Rust, soroban-sdk 30): `till`, `capital` (the live vault), `vault` (its successor with lender protections, not live yet), `factory`, `usdc_swap` (testnet only), `mock_blend`, shared `interfaces`; integration tests in `contracts/tests` |
 | `packages/` | TypeScript clients generated from the contract wasm (`npm run bindings`, then `npm run build:clients`) |
 | `apps/web` | React + Vite app: merchant dashboard and register, staff terminal, payment page, receipts, lender page |
 | `apps/server` | Hono API: test-USDC faucet, fee relayer for passkey wallets (`relay.ts`), event indexer (`indexer.ts`, SQLite) |
 | `apps/keeper` | Bot that syncs tills and moves idle balances into Blend |
-| `scripts/` | `demo.mjs` (one-command demo), `build.sh`, `test.sh`, `deploy.sh`, `deploy-cctp.sh`, `upgrade-till.sh`, `smoke.sh` |
-| `deployments/testnet.json` | Live contract ids the app and API use |
+| `scripts/` | `demo.mjs` (one-command demo), `build.sh`, `test.sh`, `deploy.sh`, `deploy-cctp.sh`, `upgrade-till.sh`, `smoke.sh`, `shops.mjs` (approve shops on a protected vault) |
+| `deployments/testnet.json` | Live contract ids the app and API use. Set `DEPLOYMENT` to an absolute path to run on another file, such as `testnet-protected.json` |
 
 ## Checks
 

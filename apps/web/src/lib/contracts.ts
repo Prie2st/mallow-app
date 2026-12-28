@@ -2,8 +2,9 @@ import { Client as TillClient } from "@mallow/till";
 import { Client as CapitalClient } from "@mallow/capital";
 import { Client as FactoryClient } from "@mallow/factory";
 import { Client as SwapClient } from "@mallow/usdc-swap";
+import { Client as VaultClient } from "@mallow/vault";
 import type { contract } from "@stellar/stellar-sdk";
-import { DEPLOYMENT, NETWORK_PASSPHRASE, RPC_URL } from "./config";
+import { DEPLOYMENT, PROTECTION, NETWORK_PASSPHRASE, RPC_URL } from "./config";
 import type { Wallet } from "./wallet";
 
 // The most we'd pay to get into a busy ledger (0.01 test XLM). The network only
@@ -23,7 +24,12 @@ const base = (w?: Wallet) => ({
 });
 
 export const till = (id: string, w?: Wallet) => new TillClient({ contractId: id, ...base(w) });
-export const capital = (w?: Wallet) => new CapitalClient({ contractId: DEPLOYMENT.capital, ...base(w) });
+/** The vault with lender protections; null if this deployment runs the first vault. */
+export const vault = (w?: Wallet) =>
+  PROTECTION ? new VaultClient({ contractId: DEPLOYMENT.capital, ...base(w) }) : null;
+/** Either vault, through the calls they share. */
+export const capital = (w?: Wallet) =>
+  (vault(w) as unknown as CapitalClient | null) ?? new CapitalClient({ contractId: DEPLOYMENT.capital, ...base(w) });
 export const factory = (w?: Wallet) => new FactoryClient({ contractId: DEPLOYMENT.factory, ...base(w) });
 /** Testnet USDC swap (CCTP USDC -> till token); null if not deployed or not needed. */
 export const usdcSwap = (w?: Wallet) =>

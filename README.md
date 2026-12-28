@@ -88,6 +88,20 @@ The live demo supports direct and QR checkout, tips, receipts, refunds, pickup t
 
 [Contract addresses and transaction history](docs/technical-guide.md#on-testnet) · [Detailed test coverage](docs/technical-guide.md#what-works-today)
 
+## Lender risk and what’s next
+
+Advances have no collateral, so lenders carry the risk that a shop never pays back. We built and tested a [new vault](contracts/vault) that lowers it. **The live app still uses the first vault**, because existing tills are tied to it.
+
+- **Shops are checked first.** Sales alone no longer unlock an advance.
+- **Advances start small.** The first is up to $50. Repaying on time can double the limit.
+- **Exposure is capped.** One shop can hold 5% of the vault, and all shops together 70%.
+- **A reserve pays first.** Part of each fee covers losses before lenders do.
+- **Late shops are flagged, then written off.** Anyone can trigger either once it is due. The shop still owes the money, and its till keeps repaying from new sales.
+
+On testnet, a shop with $600 of sales and no approval was refused. Another [stopped repaying and was written off](https://stellar.expert/explorer/testnet/tx/21ea644069ca01db915b7e0f3a8802bdf9b02a6b2c403489cd4b2f8a1b9cb3a2): the reserve paid $20.60 of the $50 it owed lenders. [How it works, and what it can’t prevent](docs/technical-guide.md#protecting-lenders).
+
+Next, we want to move the live app to this vault and have the contracts audited. Lending real money would also need legal advice and the right licence.
+
 ## Run the demo
 
 With Node.js 22.13 or newer installed, run the following from a terminal.
@@ -106,6 +120,7 @@ Open the printed URL. The script installs dependencies, builds the contract clie
 
 - The contracts are unaudited. Use test funds only. Testnet resets can invalidate old receipts and contract links.
 - Withdrawals depend on available liquidity. Unpaid advances can cause lender losses. The repayment rule covers only funds that reach the registered till.
+- In the live vault, an owner could fake sales by paying their own till, then borrow against them. The [next vault](#lender-risk-and-whats-next) addresses this.
 - Customers reach a shop through the WhatsApp number, phone or email the seller chooses to publish, and can leave one note with an order. There is no chat inside Mallow and nothing alerts a seller who doesn’t have the app open.
 - The storefront supports pickup only. Visitors can finish the demo as soon as they see the receipt. Keep your order tracking link private. It stops working 24 hours after pickup or a full refund.
 - Merchants can leave Mallow’s lender directory and hide amounts on their own screen. Neither makes anything private on Stellar: anyone can still look up a till’s payments, sales and advances there.

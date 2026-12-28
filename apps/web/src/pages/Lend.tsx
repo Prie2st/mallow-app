@@ -8,15 +8,18 @@ import { percentage, positionTotals, vaultHistory } from "../lib/lending";
 import { usePoll } from "../components/ui";
 import { CrossChainDeposit } from "../components/CrossChain";
 import { Businesses, PartialHistory, VaultActivity } from "../components/VaultActivity";
-import { capital, send, usdcSwap } from "../lib/contracts";
+import { capital, send, usdcSwap, vault } from "../lib/contracts";
 import { tokenBalance } from "../lib/chain";
-import { DEPLOYMENT, EXPLORER_CONTRACT } from "../lib/config";
-import { fromUnits, roundedUsd } from "../lib/money";
+import { DEPLOYMENT, EXPLORER_CONTRACT, PROTECTION } from "../lib/config";
+import { duration, fromUnits, roundedUsd } from "../lib/money";
 import { HideAmounts, Secret, useMask } from "../components/Secret";
 import type { Wallet } from "../lib/wallet";
 
 const cfg = DEPLOYMENT.capitalConfig;
 const fee = cfg.fee_bps / 100 + "%";
+const sharedLoss = PROTECTION
+  ? "If a shop never pays back, the safety reserve covers what it can and lenders share the rest."
+  : "If a shop never pays back, all lenders share the loss.";
 
 export function Lend() {
   const wallet = useOutletContext<Wallet>();
@@ -83,13 +86,16 @@ function useVault() {
   return usePoll(
     async () => {
       const c = capital();
-      const [assets, cash, receivable, shares] = await Promise.all([
+      const p = vault();
+      const [assets, cash, receivable, shares, reserve, late] = await Promise.all([
         c.total_assets().then((x) => BigInt(x.result)),
         c.cash().then((x) => BigInt(x.result)),
         c.receivable().then((x) => BigInt(x.result)),
         c.total_shares().then((x) => BigInt(x.result)),
+        p?.reserve().then((x) => BigInt(x.result)),
+        p?.at_risk().then((x) => BigInt(x.result)),
       ]);
-      return { assets, cash, receivable, shares };
+      return { assets, cash, receivable, shares, reserve, late };
     },
     15000,
     [],
@@ -105,6 +111,12 @@ function VaultFunds({ total = false }: { total?: boolean }) {
       {total && <VaultTotal assets={v.assets} />}
       <Line icon="shop" label="Lent to shops now"><Secret>{roundedUsd(v.receivable)}</Secret></Line>
       <Line icon="wallet" label="Ready to lend or cash out"><Secret>{roundedUsd(v.cash)}</Secret></Line>
+      {v.reserve !== undefined && (
+        <Line icon="earnings" label="Safety reserve" hint="Pays for losses before lenders do"><Secret>{roundedUsd(v.reserve)}</Secret></Line>
+      )}
+      {!!v.late && (
+        <Line icon="shop" label="Late repayments" hint="Left out of the total until shops pay"><Secret>{roundedUsd(v.late)}</Secret></Line>
+      )}
       <Line icon="advance" label="Growth since launch" hint="Fees from shops, less any losses">
         {percentage(v.assets - v.shares, v.shares)}
       </Line>
@@ -117,13 +129,16 @@ function HowItWorks() {
     <>
       <ol className="how">
         <li><b>You add money</b><span>It goes into a vault you share with other lenders.</span></li>
-        <li><b>Shops borrow from the vault</b><span>Only shops with regular sales can. This is checked automatically, so you don’t pick a shop.</span></li>
+        <li><b>Shops borrow from the vault</b><span>{PROTECTION
+          ? "Only shops Mallow has checked, with regular sales, can. First advances are small, and one shop can’t hold more than " + PROTECTION.max_shop_bps / 100 + "% of the vault."
+          : "Only shops with regular sales can. This is checked automatically, so you don’t pick a shop."}</span></li>
         <li><b>Shops pay back a little extra</b><span>{cfg.repay_bps / 100}% of each sale goes back into the vault, until they’ve repaid what they borrowed plus a {fee} fee.</span></li>
-        <li><b>You share the fee</b><span>Your balance grows by itself. Cash out part or all of it when you like.</span></li>
+        <li><b>You share the fee</b><span>{PROTECTION && "A small part goes into a safety reserve. "}Your balance grows by itself. Cash out part or all of it when you like.</span></li>
       </ol>
       <p className="notice small">
-        <b>Good to know</b> · If a shop never pays back, all lenders share the loss. You can only cash out money that isn’t
-        lent out at that moment. This is test money, and the contracts haven’t been audited.
+        <b>Good to know</b> · {sharedLoss}{" "}
+        {PROTECTION && `A shop that repays nothing for ${duration(PROTECTION.late_after_secs)} is marked late, which lowers your balance until it pays. `}
+        You can only cash out money that isn’t lent out at that moment. This is test money, and the contracts haven’t been audited.
       </p>
     </>
   );
@@ -215,7 +230,7 @@ function MyMoney({ wallet }: { wallet: Wallet }) {
         <Line icon="down" label="You put in">{total(totals?.deposited)}</Line>
         {!!totals && totals.withdrawn > 0n && <Line icon="up" label="You took out">{total(totals.withdrawn)}</Line>}
         <Line icon="earnings" guide="earned" label={lost ? "Lost so far" : "Earned so far"}
-          hint={lost ? "A shop didn’t pay back" : "Already in your balance"}>
+          hint={lost ? (PROTECTION ? "A shop is late or didn’t pay back" : "A shop didn’t pay back") : "Already in your balance"}>
           {total(totals?.earnings)}
         </Line>
         <Line icon="wallet" guide="available" label="You can cash out now"><Secret>{roundedUsd(max)}</Secret></Line>
@@ -244,8 +259,7 @@ function MyMoney({ wallet }: { wallet: Wallet }) {
                 </>
               )}
               <p>
-                Shops borrow this money and pay back a {fee} fee, which you share with other lenders. If a shop never pays
-                back, you share that loss too.
+                Shops borrow this money and pay back a {fee} fee, which you share with other lenders. {sharedLoss}
               </p>
               {DEPLOYMENT.cctp?.swap && (
                 <button type="button" className="link" onClick={() => show("bridge")}>Bring USDC from another network</button>
@@ -300,7 +314,7 @@ function MyMoney({ wallet }: { wallet: Wallet }) {
           max={p.xbal}
           initial={fromUnits(p.xbal, 2, 7).replaceAll(",", "")}
           summary={() => (
-            <p>Your USDC changes one-to-one into test USDC and goes into the vault. If a shop never pays back, lenders share the loss.</p>
+            <p>Your USDC changes one-to-one into test USDC and goes into the vault. {sharedLoss}</p>
           )}
           submit={async (amount) => {
             const r = await send(

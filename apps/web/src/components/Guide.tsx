@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { DEPLOYMENT } from "../lib/config";
+import { DEPLOYMENT, PROTECTION } from "../lib/config";
 import { guideKey, openTill, placeCard, topics, tours, type Stop, type Topic } from "../lib/guide";
 import type { WorkspaceName } from "../lib/workspaces";
 import { Icon } from "./Icon";
@@ -11,6 +11,7 @@ const terms = {
   fee: cfg.fee_bps / 100 + "%",
   share: cfg.repay_bps / 100 + "%",
   periods: `${cfg.min_active_periods} of the last ${cfg.window_periods}`,
+  protected: !!PROTECTION,
   press: typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? "Tap" : "Click",
 };
 

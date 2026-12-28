@@ -24,6 +24,12 @@ export function fromUnits(v: bigint | number | string, min = 2, max = 2): string
   return `${neg ? "-" : ""}${w}${frac ? "." + frac : ""}`;
 }
 
+export /** 86400 -> "1 day". */
+const duration = (secs: number) => {
+  const [n, unit] = secs >= 86400 ? [Math.round(secs / 86400), "day"] : secs >= 3600 ? [Math.round(secs / 3600), "hour"] : [Math.round(secs / 60), "minute"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+};
+
 export const usd = (v: bigint | number | string) => `$${fromUnits(v)}`;
 
 export function shortAddr(a: string): string {
