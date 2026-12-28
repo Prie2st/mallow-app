@@ -44,7 +44,7 @@ export function loginEnvelope(address: string, nonce: string, name = "Mallow sto
 
 export function commerceLedger(
   server: rpc.Server,
-  deployment: { admin: string; token: string; factory: string },
+  deployment: { admin: string; token: string; factory: string; first?: { factory: string } },
   history: Ledger["history"],
 ): Ledger {
   function build(op: xdr.Operation) {
@@ -64,7 +64,9 @@ export function commerceLedger(
   return {
     history,
     async owns(address, till) {
-      return (await read(deployment.factory, "till_of", new Address(address).toScVal())) === till;
+      const of = (factory: string) => read(factory, "till_of", new Address(address).toScVal());
+      if ((await of(deployment.factory)) === till) return true;
+      return !!deployment.first && (await of(deployment.first.factory)) === till;
     },
     async verify(address, nonce, signed) {
       if (StrKey.isValidEd25519PublicKey(address)) {

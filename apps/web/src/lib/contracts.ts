@@ -30,7 +30,26 @@ export const vault = (w?: Wallet) =>
 /** Either vault, through the calls they share. */
 export const capital = (w?: Wallet) =>
   (vault(w) as unknown as CapitalClient | null) ?? new CapitalClient({ contractId: DEPLOYMENT.capital, ...base(w) });
+/** The vault the app began with. It has stopped lending, but still takes repayments and pays lenders back. */
+export const firstVault = (w?: Wallet) =>
+  DEPLOYMENT.first ? new CapitalClient({ contractId: DEPLOYMENT.first.capital, ...base(w) }) : null;
 export const factory = (w?: Wallet) => new FactoryClient({ contractId: DEPLOYMENT.factory, ...base(w) });
+
+/** A merchant's till, from either factory. */
+export async function tillOf(merchant: string) {
+  const first = DEPLOYMENT.first && new FactoryClient({ contractId: DEPLOYMENT.first.factory, ...base() });
+  const [now, before] = await Promise.all([factory().till_of({ merchant }), first?.till_of({ merchant })]);
+  return now.result ?? before?.result;
+}
+
+// A till keeps the vault it was opened with.
+const vaults = new Map<string, string>();
+/** True for a till that belongs to the first vault, so it can't take a new advance. */
+export async function onFirstVault(tillId: string) {
+  if (!DEPLOYMENT.first) return false;
+  if (!vaults.has(tillId)) vaults.set(tillId, (await till(tillId).capital()).result);
+  return vaults.get(tillId) === DEPLOYMENT.first.capital;
+}
 /** Testnet USDC swap (CCTP USDC -> till token); null if not deployed or not needed. */
 export const usdcSwap = (w?: Wallet) =>
   DEPLOYMENT.cctp?.swap ? new SwapClient({ contractId: DEPLOYMENT.cctp.swap, ...base(w) }) : null;

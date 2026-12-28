@@ -38,6 +38,7 @@ import { commerce } from "./commerce/api.js";
 import { directory, unlistedTills } from "./commerce/listing.js";
 import { CommerceDB } from "./commerce/storage.js";
 import { commerceLedger } from "./commerce/stellar.js";
+import { chaseLate, type LateRules } from "./late.js";
 import { PostgresIndexer } from "./postgres.js";
 import { faucetSource, FaucetUnavailable, type FaucetDeployment } from "./refill.js";
 
@@ -54,6 +55,9 @@ const deployment = JSON.parse(
   tillWasmHash: string;
   previousTillWasmHashes?: string[];
   startLedger: number;
+  capitalConfig: LateRules;
+  /** The vault and factory this deployment began with. Their tills and lenders are still served. */
+  first?: { capital: string; factory: string };
   cctp?: { forwarder: string; swap: string | null };
 };
 if (deployment.network !== "testnet") throw new Error("The faucet only runs on testnet.");
@@ -83,6 +87,7 @@ const relayConfig: RelayConfig | null = sponsor
         deployment.token,
         deployment.capital,
         deployment.factory,
+        deployment.first?.capital ?? "",
         ...(deployment.cctp ? [deployment.cctp.forwarder, deployment.cctp.swap ?? ""] : []),
       ].filter(Boolean),
       tillWasmHashes: [deployment.tillWasmHash, ...(deployment.previousTillWasmHashes ?? [])],
@@ -117,12 +122,15 @@ async function sendTokens(to: string): Promise<string> {
   return sent.hash;
 }
 
+// Stored history and shops are filed under the factory the deployment began with.
+const firstFactory = deployment.first?.factory ?? deployment.factory;
 const source = {
   server,
   startLedger: deployment.startLedger,
-  factory: deployment.factory,
+  factory: firstFactory,
+  laterFactories: deployment.first ? [deployment.factory] : [],
   capital: deployment.capital,
-  extra: deployment.cctp?.swap ? [deployment.cctp.swap] : [],
+  extra: [deployment.first?.capital, deployment.cctp?.swap].filter((id): id is string => !!id),
 };
 const databaseUrl = env.DATABASE_URL || env.POSTGRES_URL;
 const indexer = env.INDEXER === "0" ? null
@@ -183,7 +191,7 @@ const isContract = (id: string) => StrKey.isValidContract(id);
 const isPartial = () => indexer instanceof Indexer && indexer.gaps().length > 0;
 
 const storeDB = new CommerceDB(
-  [env.VERCEL_ENV ?? "local", deployment.factory, deployment.startLedger].join(":"),
+  [env.VERCEL_ENV ?? "local", firstFactory, deployment.startLedger].join(":"),
   databaseUrl,
   onVercel ? undefined : resolve(env.COMMERCE_DB ?? "data/commerce-testnet.db"),
 );
@@ -192,8 +200,20 @@ app.route("/api/commerce", commerce(storeDB, commerceLedger(server, deployment, 
   return indexer.eventsOf(id, { afterLedger: 0, through: await indexer.indexedLedger() });
 })));
 
+// The daily Vercel cron calls this, and so does the lender page.
+const LATE_CHECK_MS = 10 * 60 * 1000;
+let lateCheck = 0;
 app.get("/api/indexer", async (c) => {
   if (!indexer) return c.json({ error: "Indexer is off" }, 503);
+  if (sponsor && deployment.capitalConfig.late_after_secs && Date.now() - lateCheck > LATE_CHECK_MS) {
+    lateCheck = Date.now();
+    try {
+      const loans = await indexer.latestLoans(deployment.capital, await indexer.indexedLedger());
+      await chaseLate(server, deployment.capital, deployment.capitalConfig, sponsor, loans);
+    } catch (e) {
+      console.error("Late check failed", (e as Error).message);
+    }
+  }
   return c.json({ storage: onVercel ? "temporary" : "sqlite", ...await indexer.status() });
 });
 

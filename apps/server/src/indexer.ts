@@ -22,7 +22,10 @@ export interface IndexerConfig {
   server: rpc.Server;
   dbPath: string;
   startLedger: number;
+  /** The deployment's first factory. It also names the stored history, so it must not change. */
   factory: string;
+  /** Factories added since. */
+  laterFactories?: string[];
   capital: string;
   /** Other contracts to record (e.g. the testnet USDC swap). */
   extra: string[];
@@ -288,11 +291,12 @@ export async function nextWindow(cfg: Source, checkpoint: number, known: string[
   if (from < oldestLedger) throw new Error(`History gap: need ledger ${from}, oldest available is ${oldestLedger}`);
   if (from > latestLedger) return null;
   const to = Math.min(from + (cfg.window ?? 10_000) - 1, latestLedger);
-  const events = await fetchEvents(cfg.server, [cfg.factory, cfg.capital, ...cfg.extra].filter(Boolean), from, to);
+  const factories = [cfg.factory, ...(cfg.laterFactories ?? [])];
+  const events = await fetchEvents(cfg.server, [...factories, cfg.capital, ...cfg.extra].filter(Boolean), from, to);
   const tills: LedgerWindow["tills"] = [];
   const ids = new Set(known);
   for (const e of events) {
-    if (e.contract !== cfg.factory || e.kind !== "till_created") continue;
+    if (!factories.includes(e.contract) || e.kind !== "till_created") continue;
     if (typeof e.data.till !== "string" || typeof e.data.merchant !== "string") throw new Error("Invalid till creation");
     const id = e.data.till;
     ids.add(id);

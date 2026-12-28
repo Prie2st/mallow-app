@@ -30,6 +30,8 @@ interface Deployment {
   pool: string;
   factory: string;
   capital: string;
+  /** The factory the deployment began with. Its tills still need syncing. */
+  first?: { factory: string };
   /** The late rules are only there for a vault with lender protections. */
   capitalConfig: { late_after_secs?: number; write_off_after_secs?: number };
 }
@@ -92,14 +94,15 @@ const fmt = (stroops: bigint) => (Number(stroops) / 1e7).toFixed(2);
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
 async function discover(state: State) {
-  const { events, nextLedger } = await tillCreatedEvents(chain, deployment.factory, state.nextLedger);
-  for (const e of events) {
+  const factories = [deployment.factory, ...(deployment.first ? [deployment.first.factory] : [])];
+  const found = await Promise.all(factories.map((f) => tillCreatedEvents(chain, f, state.nextLedger)));
+  for (const e of found.flatMap((r) => r.events)) {
     if (!state.tills[e.till]) {
       state.tills[e.till] = { merchant: e.merchant, ledger: e.ledger };
       log(`new till ${e.till} (merchant ${e.merchant})`);
     }
   }
-  state.nextLedger = nextLedger;
+  state.nextLedger = Math.min(...found.map((r) => r.nextLedger));
 }
 
 /** Flags or writes off an advance whose shop has stopped repaying. The vault checks the times again. */

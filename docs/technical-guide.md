@@ -8,7 +8,7 @@ This guide covers the Stellar testnet deployment, contract behavior, integration
 
 1. **Get paid.** The till shows a QR code (or the customer taps an NFC sticker) that opens a payment page. The customer pays with a passkey wallet (Face ID / fingerprint / Windows Hello: no app, no seed phrase, no network fee) or any Stellar wallet. A customer whose USDC is on another chain (Base, Ethereum, Arbitrum) can bring it over with Circle CCTP right from the payment page. Each order has its own on-chain record. Payments sent straight to the till by a plain wallet transfer, including to a per-order [muxed contract address](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md) (Protocol 30), are picked up by `sync`.
 2. **Earn.** Idle balance above what the merchant wants to keep liquid is supplied to a [Blend](https://blend.capital) lending pool. Withdrawals pull it back automatically.
-3. **Get financed.** The Capital vault reads the till's on-chain sales history. A merchant with enough recent sales can draw an advance (demo terms: up to 50% of the last 4 periods' sales, 6% flat fee).
+3. **Get financed.** The Capital vault reads the till's on-chain sales history. A merchant with enough recent sales can draw an advance (demo terms: up to 50% of the last 4 periods' sales, 6% flat fee, within [limits that protect lenders](#protecting-lenders)).
 4. **Repay automatically.** While an advance is open, the till sends 10% of **every** incoming payment to the vault until it is repaid. This applies to all money that reaches the till, whichever way it arrived: `withdraw` always runs `sync` first, so the merchant cannot move un-split money out.
 
 ### Advance terms (demo defaults, configurable)
@@ -16,12 +16,12 @@ This guide covers the Stellar testnet deployment, contract behavior, integration
 | Parameter | Value |
 |---|---|
 | Limit | 50% of sales over the last 4 periods, capped by vault cash and a max of 5,000 USDC |
-| Eligibility | sales in at least 2 of the last 4 periods, no open advance, not blocked |
+| Eligibility | approved by the admin, sales in at least 2 of the last 4 periods, no open advance, not blocked |
 | Fee | flat 6% of the principal |
 | Repayment | 10% of each incoming payment until principal + fee is repaid |
-| Default handling | admin can write off an advance: the unpaid principal is a loss for LPs and the till is blocked from new advances |
+| Default handling | an advance with no real repayment is flagged after 1 day and written off after 7 |
 
-These are the terms of the vault that is live now. [Protecting lenders](#protecting-lenders) describes its successor.
+The vault adds the rules under [Protecting lenders](#protecting-lenders).
 
 A "period" is one week in a real deployment. The demo deployment uses **1-hour periods** so the whole flow can be shown in a day; this is a deploy-time setting (`PERIOD_SECS`), not a code change.
 
@@ -32,8 +32,8 @@ All contracts are Rust / Soroban SDK 30, in [`contracts/`](../contracts).
 | Contract | Role |
 |---|---|
 | [`till`](../contracts/till/src/lib.rs) | One per merchant. `pay` / `pay_tip`, `refund`, `sync`, repayment split, sales history per period, `withdraw`, yield via Blend (`rebalance`, `set_keep_idle`), shop name (`set_name`), `version`. |
-| [`capital`](../contracts/capital/src/lib.rs) | LP vault (`deposit`/`withdraw`, shares), underwriting (`limit`), `request_advance`, automatic and manual repayment, `write_off`. |
-| [`vault`](../contracts/vault/src/lib.rs) | The successor to `capital`, with [lender protections](#protecting-lenders). Same calls from the till and the factory. Tested, but the live app doesn't use it yet. |
+| [`capital`](../contracts/capital/src/lib.rs) | The first vault. It is closed to new advances, but still takes repayments from older tills and pays its lenders back. |
+| [`vault`](../contracts/vault/src/lib.rs) | LP vault (`deposit`/`withdraw`, shares), underwriting (`terms`, `limit`), `request_advance`, automatic and manual repayment, and [lender protections](#protecting-lenders). |
 | [`factory`](../contracts/factory/src/lib.rs) | Deploys one till per merchant and registers it with the vault, so the vault only lends to tills running this code. |
 | [`mock_blend`](../contracts/mock_blend/src/lib.rs) | Minimal stand-in for a Blend v2 pool (supply/withdraw), with the exact types of the live pool. Used in tests, and as a labelled fallback on testnet. |
 | [`usdc_swap`](../contracts/usdc_swap/src/lib.rs) | **Testnet only.** CCTP mints Circle's test USDC on Stellar, while the Blend testnet pool (and so our tills) use Blend's test USDC. This swaps 1:1 from a reserve, and `pay` / `deposit` swap and pay a till / fund the vault in one call. Not needed on mainnet, where both are the same USDC. |
@@ -73,7 +73,7 @@ The relayer only sponsors calls to this deployment's contracts (token, vault, fa
 
 ## Protecting lenders
 
-The live vault trusts a till's sales. Someone could pay their own till, withdraw the money and pay it in again until the sales look good enough to borrow against. [`contracts/vault`](../contracts/vault/src/lib.rs) closes that gap and limits what any one bad advance can cost. It works with the till and factory code that is live today.
+The first vault trusted a till's sales. Someone could pay their own till, withdraw the money and pay it in again until the sales look good enough to borrow against. [`contracts/vault`](../contracts/vault/src/lib.rs) closes that gap and limits what any one bad advance can cost. It has been the live vault since 28 December 2026.
 
 | Rule | Setting | Why |
 |---|---|---|
@@ -85,19 +85,18 @@ The live vault trusts a till's sales. Someone could pay their own till, withdraw
 | Late | 1 day without repaying at least 1% of the debt | Anyone can call `flag_late`. The unpaid part leaves the share price at once, so lenders who leave early don't dodge the loss. |
 | Written off | 7 days without repaying at least 1% of the debt | Anyone can call `write_off`. The shop is blocked but still owes, and its till keeps sending 10% of each sale. |
 
-The sales rules, the 6% fee and the 5,000 USDC cap stay the same. The late times suit hourly test periods. With weekly periods they would be weeks. The [keeper](../apps/keeper/src/index.ts) calls `flag_late` and `write_off` when they are due.
+The sales rules, the 6% fee and the 5,000 USDC cap stay the same. The late times suit hourly test periods. With weekly periods they would be weeks. The [keeper](../apps/keeper/src/index.ts) calls `flag_late` and `write_off` when they are due. The hosted app has no keeper, so its API does it instead ([`late.ts`](../apps/server/src/late.ts)), when someone opens **My money** and at least once a day.
 
 These rules reduce losses. They don't rule them out: advances have no collateral, an approved shop can still stop selling through its till, and approval is a person's judgement. The admin can also change the settings.
 
-**Try it.** [`deployments/testnet-protected.json`](../deployments/testnet-protected.json) has these settings and Blend's test USDC. Its vault starts empty, so add money first.
+**Checking shops.** The admin approves shops from a terminal:
 
 ```bash
-DEPLOYMENT="$PWD/deployments/testnet-protected.json" npm run demo
-npm run shops                          # in a second terminal: every shop and where it stands
-npm run shops -- approve C…            # needs the admin key of that deployment
+npm run shops                          # every shop, and where it stands
+npm run shops -- approve C…            # needs the admin key of the deployment
 ```
 
-Without that key, deploy your own copy with `VAULT=protected YIELD=blend ./scripts/deploy.sh`.
+To approve shops of your own, deploy a copy with `VAULT=protected YIELD=blend ./scripts/deploy.sh` and run it with `DEPLOYMENT="$PWD/deployments/testnet-protected.json" npm run demo`. Set `API_URL` to the address of that API when you run `npm run shops`.
 
 **Seen on testnet.** We ran the whole cycle on a [trial copy](../deployments/testnet-protected-trial-2026-12-28.json) with 1-minute periods, 2 minutes to late and 4 to written off.
 
@@ -112,7 +111,7 @@ Without that key, deploy your own copy with `VAULT=protected YIELD=blend ./scrip
 
 A third shop with 600 USDC of sales and no approval was refused.
 
-**Before the live app can switch.** The live tills are tied to the live vault for good. Their owners would open new tills, lenders would move their money, and open advances would have to be repaid first.
+**Shops and lenders from before the switch.** A till is tied to the vault it was opened with. Older tills keep working, repay what they owe to the first vault and can't take new advances. Lenders in the first vault see a button to cash out under **My money**. `first` in [`deployments/testnet.json`](../deployments/testnet.json) holds the first vault and factory, and [`testnet-first-vault.json`](../deployments/testnet-first-vault.json) its full record.
 
 ## Cross-chain deposits with Circle CCTP
 
@@ -167,12 +166,14 @@ Payments, tips, refunds, sales, advances and repayments are public on Stellar. N
 
 ## On testnet
 
-Deployed 2026-12-17 ([`deployments/testnet.json`](../deployments/testnet.json)), 1-hour sales periods.
+Deployed 2026-12-17, with a new vault and factory since 2026-12-28 ([`deployments/testnet.json`](../deployments/testnet.json)). Sales periods last 1 hour.
 
 | Contract | ID |
 |---|---|
-| Capital vault | [`CDPZAOVZFAY3Y4G2S2YJYUSUAESB2DE2DSVAP2UFQ7AMUPIYOTILP72A`](https://stellar.expert/explorer/testnet/contract/CDPZAOVZFAY3Y4G2S2YJYUSUAESB2DE2DSVAP2UFQ7AMUPIYOTILP72A) |
-| Factory | [`CBM2ZMKGA3TVUM5ESTCDHKTLSDJ7V7HRTZERZL7SCQXFNFOLPMKTCLHZ`](https://stellar.expert/explorer/testnet/contract/CBM2ZMKGA3TVUM5ESTCDHKTLSDJ7V7HRTZERZL7SCQXFNFOLPMKTCLHZ) |
+| Vault | [`CBLHIDXMN3PFKJOUPIGFNB332QTGVP37FIJOKTDHNNPHF74GWFAZXTUI`](https://stellar.expert/explorer/testnet/contract/CBLHIDXMN3PFKJOUPIGFNB332QTGVP37FIJOKTDHNNPHF74GWFAZXTUI) |
+| Factory | [`CDSWZC5FR4UR7BPRGULFPIZYD6VWWWATI44L2K2GFSIGFWFUC7ZPLCHN`](https://stellar.expert/explorer/testnet/contract/CDSWZC5FR4UR7BPRGULFPIZYD6VWWWATI44L2K2GFSIGFWFUC7ZPLCHN) |
+| First vault (closed to new advances) | [`CDPZAOVZFAY3Y4G2S2YJYUSUAESB2DE2DSVAP2UFQ7AMUPIYOTILP72A`](https://stellar.expert/explorer/testnet/contract/CDPZAOVZFAY3Y4G2S2YJYUSUAESB2DE2DSVAP2UFQ7AMUPIYOTILP72A) |
+| First factory (its tills still work) | [`CBM2ZMKGA3TVUM5ESTCDHKTLSDJ7V7HRTZERZL7SCQXFNFOLPMKTCLHZ`](https://stellar.expert/explorer/testnet/contract/CBM2ZMKGA3TVUM5ESTCDHKTLSDJ7V7HRTZERZL7SCQXFNFOLPMKTCLHZ) |
 | Till code (wasm hash) | `7720576d34d1edc59b63a26bc94e7306bb9057bb89844b9be9864173f6e4871a` |
 | USDC swap (testnet only) | [`CA25MKVO7MAT2L7YQ6R3PWIODU6KGBNZWOZJFNXBMTCVKY2V7GE27JFM`](https://stellar.expert/explorer/testnet/contract/CA25MKVO7MAT2L7YQ6R3PWIODU6KGBNZWOZJFNXBMTCVKY2V7GE27JFM) |
 | [Orbit Café storefront](https://mallowpay.vercel.app/s/orbit-cafe) | [`CDXYHQHOXNGENKPCGXL2FLFCPSRBXQXO2AKPGESZ2GMHZW4PXZZGRAGF`](https://stellar.expert/explorer/testnet/contract/CDXYHQHOXNGENKPCGXL2FLFCPSRBXQXO2AKPGESZ2GMHZW4PXZZGRAGF) |
@@ -187,8 +188,8 @@ The [Orbit Café receipt](https://mallowpay.vercel.app/receipt/CDXYHQHOXNGENKPCG
 
 | What | Transaction |
 |---|---|
-| Deploy the Capital vault | [`b5c9cf8c…`](https://stellar.expert/explorer/testnet/tx/b5c9cf8c54b56297629f5ca01565fbccb479002803a9c49d16deb96f753bafbb) |
-| Deploy the Factory | [`b7072cf4…`](https://stellar.expert/explorer/testnet/tx/b7072cf493cbe23b2f29bb3b95956245f5857fde04b12172a21aab57515a3594) |
+| Deploy the first vault | [`b5c9cf8c…`](https://stellar.expert/explorer/testnet/tx/b5c9cf8c54b56297629f5ca01565fbccb479002803a9c49d16deb96f753bafbb) |
+| Deploy the first factory | [`b7072cf4…`](https://stellar.expert/explorer/testnet/tx/b7072cf493cbe23b2f29bb3b95956245f5857fde04b12172a21aab57515a3594) |
 | Link vault and factory | [`60b0f7cb…`](https://stellar.expert/explorer/testnet/tx/60b0f7cbec5a70e4d5b523c1ff8b91424a97fcc0db83e3cf2836761eccec63ed) |
 | Lender deposits 200 USDC | [`e655d687…`](https://stellar.expert/explorer/testnet/tx/e655d6878665892a162d7a6f1cade8bacdb1ae8b7f0887907ef201016b730145) |
 | Merchant opens a till | [`a395eb56…`](https://stellar.expert/explorer/testnet/tx/a395eb565b3819a2e6c494ae6877ec1eac0c8d7dca4037ca339a18cc939fc0ed) |
@@ -337,8 +338,8 @@ export CARGO_TARGET_DIR=C:/rust-target
 - **History availability.** PostgreSQL retains indexed events across redeployments. An outage longer than Stellar RPC retention can leave new events unavailable until an archive is connected. The local SQLite demo requires a persistent filesystem.
 - **Exchange rates are for display.** Reflector's testnet feed covers 8 currencies (no NGN or KES there yet).
 - **Period boundaries.** A till buckets sales by period. If a period ends between a transaction's simulation and its execution, the transaction fails once; the app re-simulates and retries.
-- **Faked sales.** The live vault can't tell a real customer from an owner paying their own till. [Protecting lenders](#protecting-lenders) describes the vault that addresses this. The live app doesn't use it yet.
-- **Bypass risk.** Repayment is enforced on all money that reaches the till. A merchant could still ask customers to pay a different address. Like card-processor merchant cash advances (Stripe Capital, Shopify Capital), the protection is economic: limits grow with history, and bypassing loses access to future credit. The admin can write off and block a till.
+- **Faked sales.** No contract can tell a real customer from an owner paying their own till. That's why a person [checks each shop](#protecting-lenders) before it can borrow.
+- **Bypass risk.** Repayment is enforced on all money that reaches the till. A merchant could still ask customers to pay a different address. Like card-processor merchant cash advances (Stripe Capital, Shopify Capital), the protection is economic: limits grow with history, and bypassing loses access to future credit. A till that stops repaying is written off and blocked.
 - **Underwriting is deliberately simple** (a share of recent sales). It is a starting point, not a credit model.
 
 ## License

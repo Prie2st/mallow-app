@@ -30,6 +30,15 @@ function fixture() {
   return { cfg, rpcStub, till, health, payment };
 }
 
+test("tills from a factory added later are followed too", async (t) => {
+  const { cfg, till } = fixture();
+  const index = new Indexer({ ...cfg, factory: StrKey.encodeContract(randomBytes(32)), laterFactories: [cfg.factory], dbPath: ":memory:" });
+  t.after(() => index.db.close());
+  await index.step();
+  assert.equal(index.tills()[0].id, till);
+  assert.equal(index.eventsOf(till).length, 1);
+});
+
 test("an incomplete window writes nothing and expired ledgers cannot be skipped", async (t) => {
   const { cfg, rpcStub, health, till } = fixture();
   const index = new Indexer({ ...cfg, dbPath: ":memory:" });

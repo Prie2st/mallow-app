@@ -18,16 +18,23 @@ interface TillRow {
   orders: number;
 }
 
+/** Tills that belong to another vault. They never change, so ask about each one once. */
+const elsewhere = new Set<string>();
+
 /** What the vault thinks of a shop. Null on the first vault, or if it can't be read. */
 async function standingOf(till: string) {
   const v = vault();
-  if (!v) return null;
+  if (!v || elsewhere.has(till)) return null;
   try {
-    const [record, advance] = await Promise.all([v.till_record({ till }), v.advance({ till })]);
-    const standing = advance.result?.standing;
+    const record = await v.till_record({ till });
+    if (!record.result) {
+      elsewhere.add(till);
+      return null;
+    }
+    const standing = (await v.advance({ till })).result?.standing;
     if (standing === Standing.WrittenOff) return "Written off";
     if (standing === Standing.Late) return "Late";
-    return record.result?.approved ? "Checked by Mallow" : "Not checked, so it can’t borrow";
+    return record.result.approved ? "Checked by Mallow" : "Not checked, so it can’t borrow";
   } catch {
     return null;
   }
@@ -90,22 +97,24 @@ export function Businesses() {
       const debts = owing(loans);
       const tills = await Promise.all(directory.tills.map(async (t) => ({
         ...t, owes: debts.get(t.till) ?? 0n, name: await tillInfo(t.till).then((i) => i.name).catch(() => null),
-        standing: await standingOf(t.till),
       })));
-      return { tills, unlisted: directory.unlisted, partial: !!directory.partial };
+      const { listed, hidden } = rankBusinesses(tills);
+      const checked = await Promise.all(listed.map(async (t) => ({ ...t, standing: await standingOf(t.till) })));
+      const here = checked.filter((t) => !elsewhere.has(t.till));
+      return { listed: here, hidden, older: checked.length - here.length, unlisted: directory.unlisted, partial: !!directory.partial };
     },
     30000,
     [],
   );
   if (!data) return <LoadState label="shops" error={error} retry={refresh} />;
-  const { listed, hidden } = rankBusinesses(data.tills);
+  const { listed, hidden, older } = data;
   return (
     <div className="merchants">
       <p data-guide="businesses">{PROTECTION
         ? "Shops can borrow from the vault once Mallow has checked them and they have regular sales."
         : "Every shop here can borrow from the vault once it has regular sales."} You lend to the vault, not to one shop.</p>
-      {data.tills.length === 0 && <p>{data.partial ? "No new shops yet." : "No shops yet."}</p>}
-      <table className="table">
+      {listed.length === 0 && <p>{data.partial ? "No new shops yet." : "No shops yet."}</p>}
+      {listed.length > 0 && <table className="table">
         <thead>
           <tr>
             <th>Shop</th>
@@ -130,9 +139,10 @@ export function Businesses() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table>}
       <p className="muted small">
-        {data.partial ? "Sales" : "All-time sales"} in test USDC. Still owes includes the fee.
+        {listed.length > 0 && `${data.partial ? "Sales" : "All-time sales"} in test USDC. Still owes includes the fee.`}
+        {older > 0 && ` ${older} ${older === 1 ? "shop uses" : "shops use"} Mallow’s first vault, so ${older === 1 ? "it isn’t" : "they aren’t"} listed here.`}
         {hidden > 0 && ` ${hidden} unnamed ${hidden === 1 ? "till" : "tills"} with no sales ${hidden === 1 ? "isn’t" : "aren’t"} listed.`}
         {data.unlisted > 0 && ` ${data.unlisted} ${data.unlisted === 1 ? "business chose" : "businesses chose"} not to be listed.`}
       </p>

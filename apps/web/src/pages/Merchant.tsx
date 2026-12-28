@@ -11,7 +11,7 @@ import { stage, tookCancel } from "../lib/approval";
 
 import { tillHistory } from "../lib/tillinfo";
 import { ActionStatus, Progress, useAction, usePoll } from "../components/ui";
-import { capital, factory, send, till, vault } from "../lib/contracts";
+import { capital, factory, firstVault, onFirstVault, send, till, tillOf, vault } from "../lib/contracts";
 import { tokenBalance } from "../lib/chain";
 import { DEPLOYMENT, EXPLORER_CONTRACT, PROTECTION } from "../lib/config";
 import { duration, fromUnits, roundedUsd, shortAddr, usd } from "../lib/money";
@@ -26,7 +26,7 @@ const tills = new Map<string, string>();
 async function findTill(merchant: string) {
   const known = tills.get(merchant);
   if (known) return known;
-  const id = (await factory().till_of({ merchant })).result;
+  const id = await tillOf(merchant);
   if (id) tills.set(merchant, id);
   return id;
 }
@@ -87,6 +87,8 @@ interface Snapshot {
   owed: bigint;
   advance: { principal: bigint; fee: bigint; repaid: bigint } | null;
   wallet: bigint;
+  /** Opened with the first vault, which has stopped lending. */
+  old: boolean;
   /** Where the shop stands with a vault that protects lenders. */
   standing: { approved: boolean; blocked: boolean; late: boolean; writtenOff: boolean; bySales: bigint; byRecord: bigint; byVault: bigint } | null;
 }
@@ -100,8 +102,9 @@ function Dashboard({ wallet, tillId }: { wallet: Wallet; tillId: string }) {
   } = usePoll<Snapshot>(
     async () => {
       const t = till(tillId);
-      const c = capital();
-      const v = vault();
+      const old = await onFirstVault(tillId);
+      const c = old ? firstVault()! : capital();
+      const v = old ? null : vault();
       const [balance, idle, invested, keepIdle, stats, limit, owed, adv, walletBal, record, terms, current] = await Promise.all([
         t.balance().then((x) => x.result),
         t.idle().then((x) => x.result),
@@ -129,6 +132,7 @@ function Dashboard({ wallet, tillId }: { wallet: Wallet; tillId: string }) {
           ? { principal: BigInt(adv.principal), fee: BigInt(adv.fee), repaid: BigInt(adv.repaid) }
           : null,
         wallet: walletBal,
+        old,
         standing: record && terms
           ? {
               approved: record.approved,
@@ -393,7 +397,7 @@ function AdvanceCard({
       <div className="balance" data-guide="advance">
         <span className="with-eye">{a ? "Left to repay" : "Available advance"} <HideAmounts /></span>
         <strong><Secret>{exact(a ? s.owed : s.limit)}</Secret></strong>
-        <small>{a ? "Automatic repayments" : st ? limitedBy(st) : "Based on recent sales"}</small>
+        <small>{a ? "Automatic repayments" : st ? limitedBy(st) : s.old ? "This till can’t borrow" : "Based on recent sales"}</small>
       </div>
       {a ? (
         <>
@@ -426,6 +430,10 @@ function AdvanceCard({
             <button className="primary big" onClick={() => show("take")}>
               Take an advance
             </button>
+          ) : s.old ? (
+            <p className="notice">
+              This till was opened with Mallow’s first vault, which has stopped lending. Everything else works as before.
+            </p>
           ) : st && !st.approved ? (
             <p className="notice">
               Mallow checks every shop before it can borrow, to protect the people who lend. Yours {st.blocked ? "needs a new check" : "hasn’t been checked yet"}.
@@ -467,7 +475,7 @@ function AdvanceCard({
             </div>
           )}
           submit={async (amount) => {
-            const r = await send(capital(wallet).repay({ from: wallet.address, till: tillId, amount }), wallet);
+            const r = await send((s.old ? firstVault(wallet)! : capital(wallet)).repay({ from: wallet.address, till: tillId, amount }), wallet);
             onChange();
             return r;
           }}

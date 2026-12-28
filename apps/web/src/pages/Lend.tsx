@@ -8,10 +8,10 @@ import { percentage, positionTotals, vaultHistory } from "../lib/lending";
 import { usePoll } from "../components/ui";
 import { CrossChainDeposit } from "../components/CrossChain";
 import { Businesses, PartialHistory, VaultActivity } from "../components/VaultActivity";
-import { capital, send, usdcSwap, vault } from "../lib/contracts";
+import { capital, firstVault, send, usdcSwap, vault } from "../lib/contracts";
 import { tokenBalance } from "../lib/chain";
 import { DEPLOYMENT, EXPLORER_CONTRACT, PROTECTION } from "../lib/config";
-import { duration, fromUnits, roundedUsd } from "../lib/money";
+import { centsText, duration, fromUnits, roundedUsd } from "../lib/money";
 import { HideAmounts, Secret, useMask } from "../components/Secret";
 import type { Wallet } from "../lib/wallet";
 
@@ -152,7 +152,8 @@ function MyMoney({ wallet }: { wallet: Wallet }) {
   } = usePoll(
     async () => {
       const c = capital();
-      const [shares, value, total, assets, cash, bal, xbal] = await Promise.all([
+      const f = firstVault();
+      const [shares, value, total, assets, cash, bal, xbal, first] = await Promise.all([
         c.shares({ lp: wallet.address }).then((x) => BigInt(x.result)),
         c.value_of({ lp: wallet.address }).then((x) => BigInt(x.result)),
         c.total_shares().then((x) => BigInt(x.result)),
@@ -160,8 +161,12 @@ function MyMoney({ wallet }: { wallet: Wallet }) {
         c.cash().then((x) => BigInt(x.result)),
         tokenBalance(wallet.address),
         DEPLOYMENT.cctp?.swap ? tokenBalance(wallet.address, DEPLOYMENT.cctp.usdc) : Promise.resolve(0n),
+        f && Promise.all([f.shares({ lp: wallet.address }), f.value_of({ lp: wallet.address }), f.cash()]).then((all) => {
+          const [shares, value, cash] = all.map((x) => BigInt(x.result));
+          return { shares, value, cash };
+        }),
       ]);
-      return { shares, value, total, assets, cash, bal, xbal };
+      return { shares, value, total, assets, cash, bal, xbal, first };
     },
     15000,
     [wallet.address],
@@ -176,7 +181,7 @@ function MyMoney({ wallet }: { wallet: Wallet }) {
   }, 15000, [wallet.address, p?.shares]);
 
   const mask = useMask();
-  const [modal, show] = useState<"deposit" | "withdraw" | "bridge" | "swap" | null>(null);
+  const [modal, show] = useState<"deposit" | "withdraw" | "first" | "bridge" | "swap" | null>(null);
   const [busy, lock] = useState(false);
   if (!p) return (
     <>
@@ -186,6 +191,7 @@ function MyMoney({ wallet }: { wallet: Wallet }) {
   );
   const close = () => show(null);
   const max = p.value < p.cash ? p.value : p.cash;
+  const firstMax = !p.first ? 0n : p.first.value < p.first.cash ? p.first.value : p.first.cash;
   const changed = () => Promise.all([refresh(), history.refresh()]);
   const totals = history.data?.ready
     ? positionTotals(history.data.events, wallet.address, p.shares, p.value)
@@ -221,6 +227,15 @@ function MyMoney({ wallet }: { wallet: Wallet }) {
             ? <>You can cash out {mask(roundedUsd(max))} now. The rest is lent to shops and frees up as they pay back.</>
             : "You can cash out all of it now."}
       </p>
+      {p.first && p.first.value >= 50000n && (
+        <div className="notice">
+          <p>
+            You still have <Secret>{roundedUsd(p.first.value)}</Secret> in Mallow’s first vault, which has stopped lending.
+            {firstMax < p.first.value && " Some of it is still with shops and frees up as they pay back."}
+          </p>
+          <button className="primary" disabled={firstMax === 0n} onClick={() => show("first")}>Cash out from the first vault</button>
+        </div>
+      )}
       {p.xbal > 0n && (
         <div className="bridgeLinks">
           <button onClick={() => show("swap")}>Add {mask(exact(p.xbal))} from another network</button>
@@ -300,6 +315,26 @@ function MyMoney({ wallet }: { wallet: Wallet }) {
             const shares = amount === p.value ? p.shares : (amount * p.total) / p.assets;
             if (!shares) throw Error("Amount too small to redeem a share.");
             const r = await send(capital(wallet).withdraw({ lp: wallet.address, shares }), wallet);
+            void changed();
+            return r;
+          }}
+        />
+      )}
+      {modal === "first" && p.first && (
+        <MoneyDialog
+          title="Cash out from the first vault"
+          close={close}
+          max={firstMax}
+          initial={centsText(firstMax)}
+          domain="capital"
+          action="Cash out"
+          summary={() => <p>The money goes to your wallet. You can then add it to the new vault.</p>}
+          after={<p className="small">It’s in your wallet now. To lend it again, choose Add money.</p>}
+          submit={async (amount) => {
+            const { shares: all, value } = p.first!;
+            const shares = amount === value ? all : (amount * all) / value;
+            if (!shares) throw Error("Amount too small to redeem a share.");
+            const r = await send(firstVault(wallet)!.withdraw({ lp: wallet.address, shares }), wallet);
             void changed();
             return r;
           }}
