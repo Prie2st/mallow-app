@@ -7,7 +7,7 @@ import { destinations, lenderView, type WorkspaceName } from "../lib/workspaces"
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
 import { useGuide } from "./Guide";
-import { HideableAmounts, HideAmounts } from "./Secret";
+import { HideableAmounts } from "./Secret";
 
 export { Icon };
 
@@ -156,7 +156,6 @@ export function Workspace({ children, account, current }: {
         </nav>
         <div className="sidebar-end">
           <Network />
-          <HideAmounts />
           {guide.button}
           {account}
         </div>

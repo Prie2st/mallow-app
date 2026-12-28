@@ -4,7 +4,7 @@ import { CopyButton, Dialog, Icon, LoadState, Select } from "../components/Works
 import { ActionStatus, usePoll } from "../components/ui";
 import { stage, tookCancel } from "../lib/approval";
 import { usd } from "../lib/money";
-import { Secret, useMask } from "../components/Secret";
+import { HideAmounts, Secret, useMask } from "../components/Secret";
 import { exact } from "../components/Actions";
 import { salesSummary } from "../lib/sales";
 import type { Wallet } from "../lib/wallet";
@@ -148,7 +148,10 @@ function Manage({ till, session, logout }: { till: string; session: string; logo
   return (
     <section className="store-manager">
       <div className="spread">
-        <h1 data-guide="store">{active === "Catalogue" ? "Store" : active}</h1>
+        <div className="with-eye">
+          <h1 data-guide="store">{active === "Catalogue" ? "Store" : active}</h1>
+          {active === "Orders" && <HideAmounts />}
+        </div>
         <button onClick={() => setEdit("shop")}>
           <Icon name="edit" />
           Edit shop
@@ -747,7 +750,7 @@ function Analytics({ orders }: { orders: Order[] }) {
       </div>
       <div className="analytics-overview">
         <div className="chart-panel">
-          <small>Net sales · Test USDC</small>
+          <small className="with-eye">Net sales · Test USDC <HideAmounts /></small>
           <strong><Secret>{usd(net)}</Secret></strong>
           <div className="shop-bars">
             {bars.map((n, i) => (

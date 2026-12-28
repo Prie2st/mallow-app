@@ -116,7 +116,7 @@ Payments, tips, refunds, sales, advances and repayments are public on Stellar. N
 | Order links | `GET /api/commerce/order/:till/:key` returns 410 from 24 hours after pickup or a full refund ([`linkEnds`](../apps/server/src/commerce/model.ts)). Orders that ended before December 26, 2026 keep their links until January 25, 2027. The signed-in merchant keeps every order. |
 | Contact and notes | A seller can publish one WhatsApp number, phone or email ([`contactOf`](../apps/server/src/commerce/model.ts) accepts only plain numbers and addresses). It shows on the shop, its orders and expired order links. Order notes are stored with the order, never on Stellar. The seller and anyone with the order link can read them. |
 | Items sold | Receipts are public by order number, so they never include items. The signed-in seller sees them in Activity and on receipts opened from the dashboard (`GET /api/commerce/manage/sale/:id`). Keypad sales have no items. |
-| Hide amounts | Masks amounts across the seller and lender workspaces on that device. Payments and approvals always show theirs. |
+| Hide amounts | The eye beside a balance or page title masks amounts across the seller and lender workspaces on that device. Payments and approvals always show theirs. |
 | Notices | Checkout and the advance form say what will be public before the person approves. |
 
 ## On testnet

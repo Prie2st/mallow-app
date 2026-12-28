@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { ActionStatus, TxLink, useAction, usePoll } from "./ui";
 import { Local } from "./Local";
-import { Secret, useHidden } from "./Secret";
+import { HideAmounts, Secret, useHidden } from "./Secret";
 import { stage, tookCancel } from "../lib/approval";
 import { send, till } from "../lib/contracts";
 import { EXPLORER_TX } from "../lib/config";
@@ -334,7 +334,9 @@ export function ActivityCard({
   return (
     <section>
       <div className="spread">
-        {compact ? <h2>Recent activity</h2> : <h1 data-guide="activity">Activity</h1>}
+        {compact ? <h2>Recent activity</h2> : (
+          <div className="with-eye"><h1 data-guide="activity">Activity</h1><HideAmounts /></div>
+        )}
         {compact ? (
           <Link to="/merchant?view=activity">View all</Link>
         ) : (

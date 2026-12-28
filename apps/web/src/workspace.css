@@ -438,6 +438,23 @@ main.app {
     margin: 14px auto 0;
     text-wrap: balance;
   }
+  & .with-eye {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  & .canvas .eye {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    margin-block: -8px;
+    color: var(--muted);
+  }
+  & .balance .with-eye:has(.eye) {
+    padding-left: 42px; /* keeps the label centred over its amount */
+  }
   & .side-tool {
     justify-content: flex-start;
     gap: 10px;

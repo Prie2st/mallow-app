@@ -31,13 +31,14 @@ export function Secret({ children }: { children: ReactNode }) {
   );
 }
 
+/** Sits beside the amounts it hides. Pages that always show amounts leave it out. */
 export function HideAmounts() {
   const hidden = amountsHidden.use();
+  if (!useContext(Hideable)) return null;
   const label = hidden ? "Show amounts" : "Hide amounts";
   return (
-    <button className="plain side-tool" aria-label={label} title={label} onClick={() => hideAmounts(!hidden)}>
+    <button type="button" className="plain eye" aria-label={label} title={label} onClick={() => hideAmounts(!hidden)}>
       <Icon name={hidden ? "hidden" : "visible"} />
-      <span className="desktop-label">{label}</span>
     </button>
   );
 }

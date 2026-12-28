@@ -17,7 +17,7 @@ import { fromUnits, roundedUsd, shortAddr, usd } from "../lib/money";
 import type { Wallet } from "../lib/wallet";
 import { ActivityCard, ShopCard } from "../components/MerchantExtras";
 import { Local } from "../components/Local";
-import { Secret, useHidden } from "../components/Secret";
+import { HideAmounts, Secret, useHidden } from "../components/Secret";
 import { savedCurrency } from "../lib/fx";
 
 // A merchant has one till for good, so look it up once.
@@ -153,7 +153,7 @@ function Dashboard({ wallet, tillId }: { wallet: Wallet; tillId: string }) {
       {s ? (
         <>
           <div className="balance" data-guide="balance">
-            <span>Till balance</span>
+            <span className="with-eye">Till balance <HideAmounts /></span>
             <strong><Secret>{usd(s.balance)}</Secret></strong>
             <small>
               Test USDC {!hidden && <Local units={s.balance} cur={savedCurrency(tillId)} prefix="≈ " />}
@@ -365,7 +365,7 @@ function AdvanceCard({
     <>
       <h1>Cash advances</h1>
       <div className="balance" data-guide="advance">
-        <span>{a ? "Left to repay" : "Available advance"}</span>
+        <span className="with-eye">{a ? "Left to repay" : "Available advance"} <HideAmounts /></span>
         <strong><Secret>{exact(a ? s.owed : s.limit)}</Secret></strong>
         <small>{a ? "Automatic repayments" : "Based on recent sales"}</small>
       </div>

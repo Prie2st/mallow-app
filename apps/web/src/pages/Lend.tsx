@@ -12,7 +12,7 @@ import { capital, send, usdcSwap } from "../lib/contracts";
 import { tokenBalance } from "../lib/chain";
 import { DEPLOYMENT, EXPLORER_CONTRACT } from "../lib/config";
 import { fromUnits, roundedUsd } from "../lib/money";
-import { Secret, useMask } from "../components/Secret";
+import { HideAmounts, Secret, useMask } from "../components/Secret";
 import type { Wallet } from "../lib/wallet";
 
 const cfg = DEPLOYMENT.capitalConfig;
@@ -22,7 +22,7 @@ export function Lend() {
   const wallet = useOutletContext<Wallet>();
   const view = lenderView(useSearchParams()[0].get("view"));
   if (view === "activity") return (
-    <section><h1>Activity</h1><VaultActivity address={wallet.address} /></section>
+    <section><div className="with-eye"><h1>Activity</h1><HideAmounts /></div><VaultActivity address={wallet.address} /></section>
   );
   if (view === "vault") return (
     <section>
@@ -72,7 +72,7 @@ export function PublicVault({ connect }: { connect: ReactNode }) {
 function VaultTotal({ assets }: { assets: bigint }) {
   return (
     <div className="balance">
-      <span>Total in the vault</span>
+      <span className="with-eye">Total in the vault <HideAmounts /></span>
       <strong><Secret>{roundedUsd(assets)}</Secret></strong>
       <small>Test USDC from everyone who lends</small>
     </div>
@@ -184,7 +184,7 @@ function MyMoney({ wallet }: { wallet: Wallet }) {
     <>
       <h1>My money</h1>
       <div className="balance" data-guide="balance">
-        <span>Your money in the vault</span>
+        <span className="with-eye">Your money in the vault <HideAmounts /></span>
         <strong><Secret>{roundedUsd(p.value)}</Secret></strong>
         <small title={mask(exact(p.bal))}><Secret>{roundedUsd(p.bal)}</Secret> test USDC in your wallet</small>
       </div>
