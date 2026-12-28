@@ -49,7 +49,7 @@ export function commerce(db: CommerceDB, ledger: Ledger) {
   });
   api.onError((e, c) => {
     if (e instanceof Problem) return c.json({ error: e.message }, e.status);
-    console.error("Store request failed", c.req.method);
+    console.error("Store request failed", c.req.method, e.message);
     return c.json({ error: "Store service unavailable. Please try again." }, 503);
   });
 

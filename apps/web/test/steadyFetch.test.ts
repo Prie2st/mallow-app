@@ -34,3 +34,32 @@ test("a caller that gives up isn't retried", async () => {
   await assert.rejects(f.fetch(rpc, { ...ask("getEvents"), signal: AbortSignal.timeout(5) }));
   assert.equal(f.calls(), 1);
 });
+
+/** Turns the first requests away with these statuses, then answers. */
+function turnsAway(...statuses: number[]) {
+  let calls = 0;
+  const base = (async () => {
+    const status = statuses[calls++];
+    return status ? new Response("busy", { status }) : new Response("answer " + calls);
+  }) as typeof fetch;
+  return { fetch: steadyFetch(base, rpc), calls: () => calls };
+}
+
+test("a busy Stellar server is asked again", async () => {
+  const f = turnsAway(503, 429);
+  assert.equal(await (await f.fetch(rpc, ask("simulateTransaction"))).text(), "answer 3");
+});
+
+test("a server that stays busy is reported, after three tries", async () => {
+  const f = turnsAway(503, 503, 503, 503);
+  assert.equal((await f.fetch(rpc, ask("simulateTransaction"))).status, 503);
+  assert.equal(f.calls(), 3);
+});
+
+test("a rejected payment is never sent again, and a bad request isn't repeated", async () => {
+  for (const [status, method] of [[503, "sendTransaction"], [400, "simulateTransaction"]] as const) {
+    const f = turnsAway(status);
+    assert.equal((await f.fetch(rpc, ask(method))).status, status);
+    assert.equal(f.calls(), 1);
+  }
+});
