@@ -157,7 +157,7 @@ export function Workspace({ children, account, current }: {
         <div className="sidebar-end">
           <Network />
           {guide.button}
-          {account}
+          <HideableAmounts>{account}</HideableAmounts>
         </div>
       </aside>
       <div className="canvas">

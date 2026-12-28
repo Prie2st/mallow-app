@@ -34,6 +34,10 @@ export async function read<T>(contractId: string, method: string, args: xdr.ScVa
   return scValToNative(sim.result.retval) as T;
 }
 
+/** What a wallet that can already hold the token has. Fails if the network can't be read. */
+export const walletBalance = async (holder: string) =>
+  BigInt(await read<bigint>(DEPLOYMENT.token, "balance", [new Address(holder).toScVal()]));
+
 export async function tokenBalance(holder: string, token = DEPLOYMENT.token): Promise<bigint> {
   try {
     return BigInt(await read<bigint>(token, "balance", [new Address(holder).toScVal()]));

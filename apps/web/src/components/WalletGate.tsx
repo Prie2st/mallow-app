@@ -10,7 +10,7 @@ import {
   type Role,
   type Wallet,
 } from "../lib/wallet";
-import { addTrustline, hasTrustline } from "../lib/chain";
+import { addTrustline, hasTrustline, walletBalance } from "../lib/chain";
 import {
   connectExistingPasskey,
   createPasskeyWallet,
@@ -22,9 +22,11 @@ import { explain } from "../lib/errors";
 import { ErrorPopup, type ErrorNotice } from "./ErrorPopup";
 import { Dialog, CopyButton, Icon, SimpleHeader } from "./Workspace";
 import { forgetTours } from "../lib/guide";
-import { shortAddr } from "../lib/money";
+import { roundedUsd, shortAddr } from "../lib/money";
+import { Line } from "./Actions";
+import { Secret } from "./Secret";
 import { stage, tookCancel } from "../lib/approval";
-import { ActionStatus, useDemoServices } from "./ui";
+import { ActionStatus, useDemoServices, usePoll } from "./ui";
 import { Link, useLocation } from "react-router-dom";
 import { lastWorkspaceKey, activeSlotKey, type BusinessSlot } from "../lib/workspaces";
 
@@ -453,6 +455,10 @@ export function WalletGate({
                   </Link>
                 </div>
               )}
+              <WalletBalance
+                address={wallet.address}
+                hint={role === "customer" ? "Test USDC" : selling ? "Test USDC. Your till is separate." : "Test USDC. Money you’ve lent is separate."}
+              />
               <p className="muted small">Wallet address · Stellar testnet</p>
               <code>{wallet.address}</code>
               <div className="stack">
@@ -492,4 +498,14 @@ export function WalletGate({
     );
   }
   return children(wallet, account, services?.sponsor);
+}
+
+/** What the wallet itself holds. A failed read says so, since $0.00 would look like lost money. */
+function WalletBalance({ address, hint }: { address: string; hint: string }) {
+  const { data, error, refresh } = usePoll(() => walletBalance(address), 10000, [address]);
+  return (
+    <Line icon="wallet" label="In this wallet" hint={hint}>
+      {data !== null ? <Secret>{roundedUsd(data)}</Secret> : error ? <button className="link" onClick={refresh}>Retry</button> : <span className="muted">Checking…</span>}
+    </Line>
+  );
 }
