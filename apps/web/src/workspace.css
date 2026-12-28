@@ -452,8 +452,9 @@ main.app {
     margin-block: -8px;
     color: var(--muted);
   }
-  & .balance .with-eye:has(.eye) {
-    padding-left: 42px; /* keeps the label centred over its amount */
+  /* The tap area is wider than the icon. Without this the pair sits off centre. */
+  & .balance .eye {
+    margin-inline: -4px -10px;
   }
   & .side-tool {
     justify-content: flex-start;
