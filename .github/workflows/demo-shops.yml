@@ -1,13 +1,15 @@
 # Keeps the labelled demo shops on the live app trading (scripts/demo-shops.mjs).
 # Testnet only. It needs the DEMO_SEED secret, and stops by itself on the date in
-# deployments/testnet.json. To stop it sooner, disable this
-# workflow, then cancel the run in progress.
+# deployments/testnet.json.
+#
+# Start it by hand: Actions > Demo shops > Run workflow. One start trades for about
+# eight days, as 40 shifts of five hours, since GitHub ends any job after six hours.
+# To stop it, cancel the run.
 name: Demo shops
 on:
   schedule:
-    # GitHub starts these late, or skips them. So each run keeps trading for about five
-    # hours, and the next start waits its turn and takes over when that one ends.
-    - cron: "17 * * * *"
+    # Only a backup. GitHub can start these late or skip them.
+    - cron: "17 3 * * *"
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +21,12 @@ jobs:
     if: github.repository == 'Prie2st/mallow-app'
     runs-on: ubuntu-latest
     timeout-minutes: 345
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        shift: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+          21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
