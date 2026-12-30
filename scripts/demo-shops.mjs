@@ -319,6 +319,7 @@ if (process.argv.includes("--who")) {
   console.log(JSON.stringify({ lender: key("lender").publicKey(), shops: rows }, null, 2));
 } else if (now > until) {
   console.log("The demo has ended.");
+  process.exitCode = 3; // tells the schedule to stop
 } else {
   const results = await Promise.allSettled([...shops.map(runShop), runLender()]);
   for (const r of results) if (r.status === "rejected") console.error("✗ " + (r.reason?.stack ?? r.reason));
