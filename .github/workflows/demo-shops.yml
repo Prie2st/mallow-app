@@ -5,18 +5,12 @@
 name: Demo shops
 on:
   schedule:
-    # GitHub starts these late, or skips them. So a run keeps trading for hours and
-    # then starts the next one. This only picks things up if that chain breaks.
+    # GitHub starts these late, or skips them. So each run keeps trading for about five
+    # hours, and the next start waits its turn and takes over when that one ends.
     - cron: "17 * * * *"
   workflow_dispatch:
-    inputs:
-      run_secs:
-        description: How long to keep trading, in seconds (default 17400)
-      round_secs:
-        description: Pause between rounds, in seconds (default 1800)
 permissions:
   contents: read
-  actions: write # to start the next run
 concurrency:
   group: demo-shops
   cancel-in-progress: false
@@ -33,22 +27,13 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Trade every half hour
-        id: trade
         run: |
           while true; do
             code=0
             timeout 480 node scripts/demo-shops.mjs || code=$?
-            if [ "$code" = 3 ]; then echo "ended=true" >> "$GITHUB_OUTPUT"; break; fi
-            if [ "$SECONDS" -gt "${RUN_SECS:-17400}" ]; then break; fi
+            # 3 means the demo is over.
+            if [ "$code" = 3 ] || [ "$SECONDS" -gt "${RUN_SECS:-17400}" ]; then break; fi
             sleep "${ROUND_SECS:-1800}"
           done
         env:
           DEMO_SEED: ${{ secrets.DEMO_SEED }}
-          RUN_SECS: ${{ inputs.run_secs }}
-          ROUND_SECS: ${{ inputs.round_secs }}
-      - name: Start the next run
-        if: steps.trade.outputs.ended != 'true'
-        run: gh workflow run demo-shops.yml --ref "$GITHUB_REF_NAME"
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}

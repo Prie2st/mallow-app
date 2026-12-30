@@ -115,7 +115,7 @@ A third shop with 600 USDC of sales and no approval was refused.
 
 ## Demo shops
 
-[`scripts/demo-shops.mjs`](../scripts/demo-shops.mjs) plays three shops, a customer for each and a lender on the live app, so there is always recent activity to look at. A [GitHub Actions schedule](../.github/workflows/demo-shops.yml) runs it about every 30 minutes. GitHub can skip scheduled starts, so each run trades for about five hours and then starts the next one. It ends on the date under `demo` in [`deployments/testnet.json`](../deployments/testnet.json).
+[`scripts/demo-shops.mjs`](../scripts/demo-shops.mjs) plays three shops, a customer for each and a lender on the live app, so there is always recent activity to look at. A [GitHub Actions schedule](../.github/workflows/demo-shops.yml) runs it about every 30 minutes. GitHub can skip scheduled starts, so each run keeps trading for about five hours. It ends on the date under `demo` in [`deployments/testnet.json`](../deployments/testnet.json).
 
 - **What a round does.** Each shop makes one sale, at the counter or through its online store, and moves earlier orders along. Shops also refund, borrow when their limit allows, repay from sales and withdraw. The lender adds or cashes out a little.
 - **What is real.** The transactions, and every rule they pass through. The trade isn't: the script sends takings back to the customers and starts again.
