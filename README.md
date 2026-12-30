@@ -14,6 +14,12 @@ Built for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hac
 
 ## Walkthrough for judges
 
+### See a busy shop first
+
+**[Look around a demo shop](https://mallowpay.vercel.app/merchant?demo)**. No wallet is needed, and nothing can be changed. You’ll see the dashboard an owner sees: sales, orders to prepare, analytics, refunds and an advance being repaid. Choose **Seller workspace → Lender workspace** for a lender’s side.
+
+These are **automated demo shops**. [A script](scripts/demo-shops.mjs) plays three shops, their customers and a lender, about twice an hour. The transactions are real testnet transactions that you can check on Stellar. The trade isn’t real: the same test money goes round. The app labels these shops and leaves them out of its totals. You can also buy from one, such as [Cedar Lane Bakery](https://mallowpay.vercel.app/s/demo-cedar-lane-bakery), and find your order in its dashboard.
+
 ### Buy a coffee and a croissant
 
 1. Open [Orbit Café](https://mallowpay.vercel.app/s/orbit-cafe). Tap **+** on **Flat white** ($3.50) and **Butter croissant** ($2.50).

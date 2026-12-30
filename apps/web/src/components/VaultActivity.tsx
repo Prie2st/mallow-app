@@ -16,6 +16,8 @@ interface TillRow {
   tips: string;
   refunds: string;
   orders: number;
+  /** Run by our own script. */
+  demo?: boolean;
 }
 
 /** Tills that belong to another vault. They never change, so ask about each one once. */
@@ -129,6 +131,7 @@ export function Businesses() {
                 <a title={t.till} href={EXPLORER_CONTRACT + t.till} target="_blank" rel="noreferrer">
                   {t.name ?? shortAddr(t.till)}
                 </a>
+                {t.demo && <small>Automated demo shop</small>}
                 {t.standing && <small>{t.standing}</small>}
               </td>
               <td>

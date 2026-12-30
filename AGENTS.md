@@ -19,7 +19,7 @@ One command, Node.js 22.13+ only. It installs dependencies, builds the contract 
 | `apps/web` | React + Vite app: merchant dashboard and register, staff terminal, payment page, receipts, lender page |
 | `apps/server` | Hono API: test-USDC faucet, fee relayer for passkey wallets (`relay.ts`), event indexer (`indexer.ts`, SQLite) |
 | `apps/keeper` | Bot that syncs tills and moves idle balances into Blend |
-| `scripts/` | `demo.mjs` (one-command demo), `build.sh`, `test.sh`, `deploy.sh`, `deploy-cctp.sh`, `upgrade-till.sh`, `smoke.sh`, `shops.mjs` (approve shops on a protected vault) |
+| `scripts/` | `demo.mjs` (one-command demo), `build.sh`, `test.sh`, `deploy.sh`, `deploy-cctp.sh`, `upgrade-till.sh`, `smoke.sh`, `shops.mjs` (approve shops on a protected vault), `demo-shops.mjs` (plays the labelled demo shops, run by `.github/workflows/demo-shops.yml`) |
 | `deployments/testnet.json` | Live contract ids the app and API use. Set `DEPLOYMENT` to an absolute path to run on another file. `first` is the vault and factory the app began with: their tills and lenders are still served, and stored history is filed under that factory, so keep it |
 
 ## Checks

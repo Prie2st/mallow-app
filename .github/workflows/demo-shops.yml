@@ -1,0 +1,26 @@
+# Keeps the labelled demo shops on the live app trading (scripts/demo-shops.mjs).
+# Testnet only. It needs the DEMO_SEED secret, and stops by itself on the date in
+# deployments/testnet.json. To stop it sooner, disable this workflow.
+name: Demo shops
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: demo-shops
+jobs:
+  trade:
+    if: github.repository == 'Prie2st/mallow-app'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/demo-shops.mjs
+        env:
+          DEMO_SEED: ${{ secrets.DEMO_SEED }}

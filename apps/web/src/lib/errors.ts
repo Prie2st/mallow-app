@@ -1,3 +1,5 @@
+import { VIEW_ONLY } from "./viewOnly";
+
 // Contract error codes (see TillError / CapitalError in the contracts).
 const TILL_ERRORS: Record<number, string> = {
   1: "Enter an amount above zero.",
@@ -46,6 +48,7 @@ export function explain(error: unknown, source: ErrorSource = "other"): string {
     if (reason) return reason;
   }
 
+  if (msg.includes(VIEW_ONLY)) return VIEW_ONLY;
   if (/walletprovenance|birth provenance|birth claim|no matching recent wallet creation/i.test(msg))
     return "We couldn’t find a verified record of this wallet.";
   if (/indexer|history is unavailable/i.test(msg))

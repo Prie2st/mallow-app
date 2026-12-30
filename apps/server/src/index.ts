@@ -58,6 +58,8 @@ const deployment = JSON.parse(
   capitalConfig: LateRules;
   /** The vault and factory this deployment began with. Their tills and lenders are still served. */
   first?: { capital: string; factory: string };
+  /** Shops run by scripts/demo-shops.mjs. */
+  demo?: { shops: { till: string }[] };
   cctp?: { forwarder: string; swap: string | null };
 };
 if (deployment.network !== "testnet") throw new Error("The faucet only runs on testnet.");
@@ -186,6 +188,7 @@ if (indexer instanceof Indexer && !onVercel) {
   });
 }
 
+const demoTills = new Set(deployment.demo?.shops.map((shop) => shop.till));
 const isContract = (id: string) => StrKey.isValidContract(id);
 // A new local copy can't read what the RPC has already dropped (see indexer.ts).
 const isPartial = () => indexer instanceof Indexer && indexer.gaps().length > 0;
@@ -198,7 +201,7 @@ const storeDB = new CommerceDB(
 app.route("/api/commerce", commerce(storeDB, commerceLedger(server, deployment, async id => {
   if (!indexer) return [];
   return indexer.eventsOf(id, { afterLedger: 0, through: await indexer.indexedLedger() });
-})));
+}), demoTills));
 
 // The daily Vercel cron calls this, and so does the lender page.
 const LATE_CHECK_MS = 10 * 60 * 1000;
@@ -222,7 +225,7 @@ app.get("/api/tills", async (c) => {
   const indexedLedger = await indexer.indexedLedger();
   // If the owners' choices can't be read, this fails instead of listing everyone.
   const [rows, unlisted] = await Promise.all([indexer.tillTotals(indexedLedger), unlistedTills(storeDB)]);
-  const { totals, ...listed } = directory(rows, unlisted);
+  const { totals, ...listed } = directory(rows, unlisted, demoTills);
   // Totals claim to cover every till, so leave them out when some are missing.
   return c.json({ indexedLedger, ...listed, ...(isPartial() ? { partial: true } : { totals }) });
 });

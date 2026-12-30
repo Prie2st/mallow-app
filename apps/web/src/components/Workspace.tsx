@@ -99,8 +99,10 @@ const lenderSections = [
   ["/lend?view=activity", "activity", "Activity"],
 ] as const;
 
-export function Workspace({ children, account, current }: {
+export function Workspace({ children, account, current, quiet = false }: {
   children: ReactNode;
+  /** Don't open the tour unasked. */
+  quiet?: boolean;
   account: ReactNode;
   current: WorkspaceName;
 }) {
@@ -110,7 +112,7 @@ export function Workspace({ children, account, current }: {
   const tab = params.get("tab");
   const waiting = waitingCount.use();
   const [switching, setSwitching] = useState(false);
-  const guide = useGuide(current);
+  const guide = useGuide(current, quiet);
   const seller = current === "seller";
   const sections = seller ? sellerSections : lenderSections;
   const active = seller

@@ -9,12 +9,14 @@ import { defaultModules } from "@creit.tech/stellar-wallets-kit/modules/utils";
 import { approving, stage } from "./approval";
 import { NETWORK_PASSPHRASE } from "./config";
 import { forgetTours } from "./guide";
+import { VIEW_ONLY } from "./viewOnly";
 import { addTrustline, friendbot, hasTrustline, accountExists } from "./chain";
 
 export type Role = "merchant" | "customer" | "lender";
 
 export interface Wallet {
-  kind: "extension" | "demo" | "passkey";
+  /** A viewer looks around a demo shop and can't sign anything. */
+  kind: "extension" | "demo" | "passkey" | "viewer";
   address: string;
   signStoreAuth?: (entry: string) => Promise<string>;
   disconnect?: () => Promise<void>;
@@ -66,6 +68,13 @@ export function demoWallet(role: Role): Wallet {
     },
   };
 }
+
+/** Looks at one address without any way to act for it. */
+export const viewerWallet = (address: string): Wallet => ({
+  kind: "viewer",
+  address,
+  signTransaction: () => Promise.reject(new Error(VIEW_ONLY)),
+});
 
 /** Makes a demo wallet usable: funded with test XLM and able to hold the token. */
 export async function prepareDemoWallet(w: Wallet, onStep?: (s: string) => void): Promise<void> {

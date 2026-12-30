@@ -14,14 +14,15 @@ export const unlistedTills = async (db: CommerceDB) => new Set(await db.run(BUCK
 /**
  * What anyone may read about the shops on Mallow. An unlisted shop loses its
  * whole row, so neither its figures nor its place in the ranking gives it away.
- * The totals still count every shop.
+ * The totals still count every shop, except the automated demo shops, whose trade isn't real.
  */
-export function directory<T extends { till: string; sales: string }>(rows: T[], unlisted: Set<string>) {
-  const tills = rows.filter((row) => !unlisted.has(row.till));
-  const sales = rows.reduce((sum, row) => sum + BigInt(row.sales), 0n);
+export function directory<T extends { till: string; sales: string }>(rows: T[], unlisted: Set<string>, demo: Set<string> = new Set()) {
+  const tills = rows.filter((row) => !unlisted.has(row.till)).map((row) => (demo.has(row.till) ? { ...row, demo: true } : row));
+  const counted = rows.filter((row) => !demo.has(row.till));
+  const sales = counted.reduce((sum, row) => sum + BigInt(row.sales), 0n);
   return {
     tills,
     unlisted: rows.length - tills.length,
-    totals: { tills: rows.length, sales: sales.toString() },
+    totals: { tills: counted.length, sales: sales.toString() },
   };
 }

@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { WalletGate } from "../components/WalletGate";
 import { SimpleHeader, Workspace, WorkspaceOptions } from "../components/Workspace";
-import type { Wallet } from "../lib/wallet";
+import { DEPLOYMENT } from "../lib/config";
+import { viewerWallet, type Wallet } from "../lib/wallet";
 import { activeSlotKey, destinations, initialSlot, lastWorkspace, lastWorkspaceKey, type BusinessSlot, type WorkspaceName } from "../lib/workspaces";
 import { PublicVault } from "./Lend";
 
@@ -19,18 +20,21 @@ export function Business() {
       onChangeSlot={setSlot}
       guest={entry === "lender" ? (connect) => <PublicVault connect={connect} /> : undefined}
     >
-      {(wallet, account) => (
-        <Connected wallet={wallet} account={account} entry={entry} slot={slot} />
+      {(wallet, account, _, viewing) => (
+        <Connected wallet={wallet} account={account} entry={entry} slot={slot} viewing={viewing} />
       )}
     </WalletGate>
   );
 }
 
-function Connected({ wallet, account, entry, slot }: {
+const demoLender = DEPLOYMENT.demo && viewerWallet(DEPLOYMENT.demo.lender);
+
+function Connected({ wallet, account, entry, slot, viewing }: {
   wallet: Wallet;
   account: ReactNode;
   entry: WorkspaceName | null;
   slot: BusinessSlot;
+  viewing: ReactNode;
 }) {
   useEffect(() => {
     if (entry) localStorage.setItem(lastWorkspaceKey, entry);
@@ -40,8 +44,9 @@ function Connected({ wallet, account, entry, slot }: {
   if (!entry) return <><SimpleHeader>{account}</SimpleHeader><Outlet /></>;
 
   return (
-    <Workspace account={account} current={entry}>
-      <Outlet context={wallet} />
+    <Workspace account={account} current={entry} quiet={!!viewing}>
+      {viewing}
+      <Outlet context={viewing && entry === "lender" && demoLender ? demoLender : wallet} />
     </Workspace>
   );
 }

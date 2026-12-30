@@ -5,6 +5,7 @@ import { Client as SwapClient } from "@mallow/usdc-swap";
 import { Client as VaultClient } from "@mallow/vault";
 import type { contract } from "@stellar/stellar-sdk";
 import { DEPLOYMENT, PROTECTION, NETWORK_PASSPHRASE, RPC_URL } from "./config";
+import { VIEW_ONLY } from "./viewOnly";
 import type { Wallet } from "./wallet";
 
 // The most we'd pay to get into a busy ledger (0.01 test XLM). The network only
@@ -63,6 +64,10 @@ export async function send<T>(
   p: Promise<contract.AssembledTransaction<T>>,
   wallet?: Wallet,
 ): Promise<{ result?: T; hash?: string }> {
+  if (wallet?.kind === "viewer") {
+    p.catch(() => {});
+    throw new Error(VIEW_ONLY);
+  }
   const tx = await p;
   if (wallet?.submit) {
     const { hash } = await wallet.submit(tx as contract.AssembledTransaction<unknown>);

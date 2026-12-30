@@ -16,6 +16,8 @@ export const DEPLOYMENT = deployment as {
   factory: string;
   /** The vault and factory the app began with. Their shops keep their tills. */
   first?: { capital: string; factory: string };
+  /** Shops that trade by themselves, so there is something to look at (scripts/demo-shops.mjs). */
+  demo?: { until: string; lender: string; shops: { name: string; slug: string; owner: string; till: string }[] };
   periodSecs: number;
   tokenKind: string;
   /** Cross-chain deposits through Circle CCTP (see scripts/deploy-cctp.sh). */

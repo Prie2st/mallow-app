@@ -39,5 +39,29 @@
   "first": {
     "capital": "CDPZAOVZFAY3Y4G2S2YJYUSUAESB2DE2DSVAP2UFQ7AMUPIYOTILP72A",
     "factory": "CBM2ZMKGA3TVUM5ESTCDHKTLSDJ7V7HRTZERZL7SCQXFNFOLPMKTCLHZ"
+  },
+  "demo": {
+    "until": "2027-02-01",
+    "lender": "GBMUBPPE4YBZC5666IUR74SLBV75RB42WGOQQWABVXWKOTNZUQ7RZXET",
+    "shops": [
+      {
+        "name": "Cedar Lane Bakery (demo)",
+        "slug": "demo-cedar-lane-bakery",
+        "owner": "GCGJLEWXGDVYZTSLVFMB7SKJL2K52OISWSXHYGEX7SS3TRPUVJ67VUD6",
+        "till": "CCHWK2E46M24HX3S6RPFWHATVCXPOFT72ZPAAOKWNNC4CLWK2LQSJ5DF"
+      },
+      {
+        "name": "Harbour Coffee (demo)",
+        "slug": "demo-harbour-coffee",
+        "owner": "GDHZA6GULO3ORCBOF3KZMBFQFTQAICGW5VUM2GYHXKNKZUSEFD5VEDU3",
+        "till": "CAXELBOZO4TV7XMYQWWWCU3WRKSEEJRHDH2EXYAG6DVYHUVG6KK2JRQS"
+      },
+      {
+        "name": "Willow Tea Room (demo)",
+        "slug": "demo-willow-tea-room",
+        "owner": "GDC765ZKLFLVHKCW3Z2PY2YU2PULEAIA5UIAK2AWAQTEQ5XWNBT4D42D",
+        "till": "CBCUIPYTJXA2IEVJXFTRYMDYYV6GGWFHORXB7DFL3FRPQ64ER4263OHM"
+      }
+    ]
   }
 }

@@ -15,6 +15,7 @@ import { DEPLOYMENT } from "./config";
 import { server } from "./chain";
 import { signal } from "./signal";
 import { tillInfo, type TillInfo } from "./tillinfo";
+import { VIEW_ONLY } from "./viewOnly";
 import type { Wallet } from "./wallet";
 import type { Contact, Order, Product, Shop } from "../../../server/src/commerce/model";
 export type { Order, Product, Shop };
@@ -59,7 +60,19 @@ export class StoreError extends Error {
     super(message);
   }
 }
+/** Stands in for a sign-in when someone looks around a demo shop. The API lets anyone read those. */
+const demoSession = "demo:";
+async function lookAround(till: string, path: string, method: string): Promise<unknown> {
+  if (method !== "GET") throw new StoreError(VIEW_ONLY, 403);
+  if (path === "/manage/listing") return { listed: true };
+  const all = await request<{ orders: Order[] }>("/demo/" + till);
+  if (path === "/manage") return all;
+  const order = all.orders.find((o) => path === "/manage/sale/" + o.id);
+  if (!order) throw new StoreError("Order not found.", 404);
+  return { lines: order.lines };
+}
 export async function request<T>(path: string, method = "GET", data?: unknown, session?: string): Promise<T> {
+  if (session?.startsWith(demoSession)) return (await lookAround(session.slice(demoSession.length), path, method)) as T;
   const res = await fetch("/api/commerce" + path, {
     method,
     headers: { "Content-Type": "application/json", ...(session ? { Authorization: "Bearer " + session } : {}) },
@@ -177,7 +190,11 @@ export function tabSessions() {
     return [];
   }
 }
-export const sessionFor = (wallet: Wallet) => sessions.get(wallet) ?? savedSession(wallet);
+export const sessionFor = (wallet: Wallet) => {
+  if (wallet.kind !== "viewer") return sessions.get(wallet) ?? savedSession(wallet);
+  const shop = DEPLOYMENT.demo?.shops.find((s) => s.owner === wallet.address);
+  return shop && demoSession + shop.till;
+};
 export async function authorize(wallet: Wallet, till: string) {
   const address = wallet.address;
   const { challenge } = await request<{ challenge: string }>("/challenge", "POST", { address, till });

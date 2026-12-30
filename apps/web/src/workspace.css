@@ -261,6 +261,27 @@ main.app {
       color: var(--brand);
     }
   }
+  & .viewing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    margin: 0 0 32px;
+    padding: 14px 20px;
+    text-align: left;
+  }
+  & .viewing .row {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  & .viewing p {
+    flex: 1 1 260px;
+    margin: 0;
+  }
+  & .viewing :is(select, button) {
+    background: white;
+  }
   @media (forced-colors: active) {
     & .select-control select {
       appearance: auto;

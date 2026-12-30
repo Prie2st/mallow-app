@@ -40,7 +40,7 @@ async function json(c: Context) {
   return data as Record<string, unknown>;
 }
 
-export function commerce(db: CommerceDB, ledger: Ledger) {
+export function commerce(db: CommerceDB, ledger: Ledger, demoTills: ReadonlySet<string> = new Set()) {
   const api = new Hono();
   api.use("*", bodyLimit({ maxSize: 700_000, onError: (c) => c.json({ error: "Image too large." }, 413) }));
   api.use("*", async (c, next) => {
@@ -106,26 +106,33 @@ export function commerce(db: CommerceDB, ledger: Ledger) {
     return c.json({ ok: true });
   });
 
-  api.get("/manage", async (c) => {
-    const till = await owner(c);
+  async function managed(till: string) {
     const payments = indexedPayments(await ledger.history(till).catch(() => []));
-    return c.json(
-      await db.run(till, async (r) => {
-        const shop = await r.get<Shop>("shop", till);
-        if (!shop) return { shop: null, orders: [] };
-        const orders = await r.all<Order>(orderBucket(till));
-        let changed = false;
-        for (const o of orders) {
-          const p = payments.get(o.id);
-          if (p && reconcile(o, shop, p)) {
-            await r.put(orderBucket(till), o.key, o);
-            changed = true;
-          }
+    return db.run(till, async (r) => {
+      const shop = await r.get<Shop>("shop", till);
+      if (!shop) return { shop: null, orders: [] };
+      const orders = await r.all<Order>(orderBucket(till));
+      let changed = false;
+      for (const o of orders) {
+        const p = payments.get(o.id);
+        if (p && reconcile(o, shop, p)) {
+          await r.put(orderBucket(till), o.key, o);
+          changed = true;
         }
-        if (changed) await r.put("shop", till, shop);
-        return { shop, orders: orders.sort((a, b) => b.created - a.created) };
-      }),
-    );
+      }
+      if (changed) await r.put("shop", till, shop);
+      return { shop, orders: orders.sort((a, b) => b.created - a.created) };
+    });
+  }
+  api.get("/manage", async (c) => c.json(await managed(await owner(c))));
+
+  // Anyone may look around an automated demo shop. Visitors can order there too, so
+  // leave out what only the customer and the owner should have: the note and the order's link.
+  api.get("/demo/:till", async (c) => {
+    const till = c.req.param("till");
+    check(demoTills.has(till), "Shop not found.", 404);
+    const { shop, orders } = await managed(till);
+    return c.json({ shop, orders: orders.map(({ note: _, ...o }) => ({ ...o, key: o.id })) });
   });
 
   // Any till can choose this, with or without an online store.

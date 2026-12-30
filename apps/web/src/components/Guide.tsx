@@ -28,21 +28,21 @@ const dialogOpen = () => !!document.querySelector("dialog[open]");
 type Walk = { stops: Stop[]; at: number; /** The person is trying what they were just shown. */ away?: boolean };
 
 /** The tour and the how-to list for one workspace. The tour opens by itself the first time. */
-export function useGuide(workspace: WorkspaceName) {
+export function useGuide(workspace: WorkspaceName, quiet: boolean) {
   const nav = useNavigate();
   const { pathname, search } = useLocation();
   const here = pathname.replace(/\/+$/, "") + search;
   const [list, setList] = useState(false);
   const [walk, setWalk] = useState<Walk | null>(null);
-  const [wanted, want] = useState(() => !seen(workspace));
+  const [wanted, want] = useState(() => !quiet && !seen(workspace));
   const opening = useRef(false);
   // Each workspace has its own tour.
   useEffect(() => {
     setWalk(null);
     setList(false);
-    want(!seen(workspace));
+    want(!quiet && !seen(workspace));
     opening.current = false;
-  }, [workspace]);
+  }, [workspace, quiet]);
 
   function settle() {
     want(false);

@@ -113,6 +113,18 @@ A third shop with 600 USDC of sales and no approval was refused.
 
 **Shops and lenders from before the switch.** A till is tied to the vault it was opened with. Older tills keep working, repay what they owe to the first vault and can't take new advances. Lenders in the first vault see a button to cash out under **My money**. `first` in [`deployments/testnet.json`](../deployments/testnet.json) holds the first vault and factory, and [`testnet-first-vault.json`](../deployments/testnet-first-vault.json) its full record.
 
+## Demo shops
+
+[`scripts/demo-shops.mjs`](../scripts/demo-shops.mjs) plays three shops, a customer for each and a lender on the live app, so there is always recent activity to look at. A [GitHub Actions schedule](../.github/workflows/demo-shops.yml) runs it about every 30 minutes until the date under `demo` in [`deployments/testnet.json`](../deployments/testnet.json).
+
+- **What a round does.** Each shop makes one sale, at the counter or through its online store, and moves earlier orders along. Shops also refund, borrow when their limit allows, repay from sales and withdraw. The lender adds or cashes out a little.
+- **What is real.** The transactions, and every rule they pass through. The trade isn't: the script sends takings back to the customers and starts again.
+- **Labels.** The names end in "(demo)", the vault lists them as automated demo shops, and `GET /api/tills` marks them with `demo` and leaves them out of `totals`.
+- **View-only dashboard.** `/merchant?demo` opens a demo shop's dashboard without a wallet. `GET /api/commerce/demo/:till` serves its store and orders to anyone, without customers' notes or order links. It answers for these shops only.
+- **Keys.** Every demo wallet comes from one secret, `DEMO_SEED`. It is only ever used on testnet.
+
+To play your own, set `DEMO_SEED` and run `npm run demo:shops`. Add `-- --who` to print the addresses for `deployments/testnet.json`.
+
 ## Cross-chain deposits with Circle CCTP
 
 A customer (or lender) with USDC on **Base, Ethereum or Arbitrum** (Sepolia testnets) can land it on Stellar from inside the app ([`apps/web/src/lib/cctp.ts`](../apps/web/src/lib/cctp.ts)):

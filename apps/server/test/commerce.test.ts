@@ -73,6 +73,7 @@ async function fixture(t: TestContext) {
   const checkout = "/checkout/" + till;
   return {
     api,
+    ledger,
     db,
     send,
     login,
@@ -337,6 +338,36 @@ test("only the owner can unlist a till, with or without a store, and it leaves n
 
   await f.send("/manage/listing", { listed: true });
   assert.deepEqual(directory(rows, await unlistedTills(f.db)).tills, rows);
+});
+
+test("demo shops are marked and left out of the totals", async () => {
+  const rows = [
+    { till: "C1", merchant: "G1", sales: "70", tips: "0", refunds: "0", orders: 2 },
+    { till: "C2", merchant: "G2", sales: "10", tips: "0", refunds: "0", orders: 1 },
+  ];
+  const { tills, totals } = directory(rows, new Set(), new Set(["C1"]));
+  assert.deepEqual(tills, [{ ...rows[0], demo: true }, rows[1]]);
+  assert.deepEqual(totals, { tills: 1, sales: "10" });
+});
+
+test("anyone can look around a demo shop, but not at a customer's note or order link", async (t) => {
+  const f = await fixture(t);
+  const { products } = await f.create();
+  const items = [{ id: products[0].id, cents: products[0].cents, quantity: 1 }];
+  const { key } = await f.send("/checkout/" + f.till, { items, note: "Ring the side bell" }, 201);
+  await f.send("/demo/" + f.till, undefined, 404); // a real shop
+
+  const open = commerce(f.db, f.ledger, new Set([f.till]));
+  const response = await open.request("/demo/" + f.till);
+  const text = await response.text();
+  const { shop: seen, orders } = JSON.parse(text);
+  assert.equal(seen.slug, shop.slug);
+  assert.equal(orders.length, 1);
+  assert.equal(orders[0].key, orders[0].id);
+  assert.ok(!text.includes(key) && !text.includes("side bell"));
+  // Looking is all it allows.
+  assert.equal((await open.request("/manage")).status, 401);
+  assert.equal((await open.request("/demo/" + f.till, { method: "PUT", body: "{}" })).status, 404);
 });
 
 test("a seller chooses a public contact, and only safe numbers and addresses are kept", async (t) => {

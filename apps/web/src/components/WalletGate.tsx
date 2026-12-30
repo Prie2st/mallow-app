@@ -7,6 +7,7 @@ import {
   prepareDemoWallet,
   rememberChoice,
   rememberedChoice,
+  viewerWallet,
   type Role,
   type Wallet,
 } from "../lib/wallet";
@@ -20,8 +21,9 @@ import {
 } from "../lib/passkey";
 import { explain } from "../lib/errors";
 import { ErrorPopup, type ErrorNotice } from "./ErrorPopup";
-import { Dialog, CopyButton, Icon, SimpleHeader } from "./Workspace";
+import { Dialog, CopyButton, Icon, Select, SimpleHeader } from "./Workspace";
 import { forgetTours } from "../lib/guide";
+import { DEPLOYMENT } from "../lib/config";
 import { roundedUsd, shortAddr } from "../lib/money";
 import { Line } from "./Actions";
 import { Secret } from "./Secret";
@@ -29,6 +31,9 @@ import { stage, tookCancel } from "../lib/approval";
 import { ActionStatus, useDemoServices, usePoll } from "./ui";
 import { Link, useLocation } from "react-router-dom";
 import { lastWorkspaceKey, activeSlotKey, type BusinessSlot } from "../lib/workspaces";
+
+const demoShops = DEPLOYMENT.demo?.shops ?? [];
+const viewingKey = "mallow.viewing";
 
 export function WalletGate({
   role,
@@ -38,7 +43,7 @@ export function WalletGate({
 }: {
   role: Role;
   onChangeSlot?: (slot: BusinessSlot) => void;
-  children: (w: Wallet, account: ReactNode, sponsorAvailable?: boolean) => ReactNode;
+  children: (w: Wallet, account: ReactNode, sponsorAvailable?: boolean, viewing?: ReactNode) => ReactNode;
   guest?: (connect: ReactNode) => ReactNode;
 }) {
   const { pathname } = useLocation();
@@ -93,6 +98,16 @@ export function WalletGate({
       stage.set(null);
       setBusy(null);
     }
+  }
+
+  /** Opens an automated demo shop to look around in. Nothing can be signed. */
+  function lookAround(owner?: string) {
+    const shop = demoShops.find((s) => s.owner === owner) ?? demoShops[0];
+    if (!shop) return rememberChoice(role, null);
+    localStorage.setItem(viewingKey, shop.owner);
+    rememberChoice(role, "viewer");
+    setError(null);
+    setWallet(viewerWallet(shop.owner));
   }
 
   async function usePasskey(mode: "new" | "existing" | "other") {
@@ -191,6 +206,9 @@ export function WalletGate({
     const choice = rememberedChoice(role);
     if (choice === "demo") void useDemo(true);
     if (choice === "passkey") void restore();
+    if (choice === "viewer") lookAround(localStorage.getItem(viewingKey) ?? undefined);
+    // A link straight into the demo shop. It never replaces a wallet that was used here.
+    if (!choice && selling && new URLSearchParams(location.search).has("demo")) lookAround();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
 
@@ -321,6 +339,12 @@ export function WalletGate({
               Connect browser wallet
             </button>
             {alternate}
+            {selling && demoShops.length > 0 && (
+              <button className="big" disabled={!!busy} onClick={() => lookAround()}>
+                <Icon name="visible" />
+                Look around a busy demo shop
+              </button>
+            )}
             <details className="small">
               <summary>Which option should I use?</summary>
               <p>A wallet holds your test balance. Choose the demo to try Mallow, or use a passkey to sign in with your device.</p>
@@ -414,7 +438,24 @@ export function WalletGate({
   }
 
   const label =
-    wallet.kind === "demo" ? "Demo wallet" : wallet.kind === "passkey" ? "Passkey wallet" : "Browser wallet";
+    wallet.kind === "demo" ? "Demo wallet" : wallet.kind === "passkey" ? "Passkey wallet" : wallet.kind === "viewer" ? "Demo shop" : "Browser wallet";
+  const viewing = wallet.kind === "viewer" && (
+    <div className="notice viewing" role="note">
+      <p>
+        <b>View only.</b> {selling
+          ? "This is an automated demo shop. A script makes its sales, with test money."
+          : "This is our automated demo lender. A script adds and cashes out its test money."}
+      </p>
+      <div className="row">
+        {selling && demoShops.length > 1 && (
+          <Select aria-label="Demo shop" value={wallet.address} onChange={(e) => lookAround(e.target.value)}>
+            {demoShops.map((s) => <option key={s.owner} value={s.owner}>{s.name.replace(" (demo)", "")}</option>)}
+          </Select>
+        )}
+        <button onClick={disconnect}>Leave demo</button>
+      </div>
+    </div>
+  );
   const account = (
     <>
       <button className="plain account" aria-label={"Manage " + label} onClick={() => setShowAccount(true)}>
@@ -466,7 +507,7 @@ export function WalletGate({
                 {alternate}
                 {wallet.kind === "demo" && <button onClick={() => setResetting(true)}>New demo wallet</button>}
                 <button className="primary" onClick={disconnect}>
-                  Disconnect wallet
+                  {wallet.kind === "viewer" ? "Leave demo" : "Disconnect wallet"}
                 </button>
               </div>
             </>
@@ -497,7 +538,7 @@ export function WalletGate({
       </>
     );
   }
-  return children(wallet, account, services?.sponsor);
+  return children(wallet, account, services?.sponsor, viewing);
 }
 
 /** What the wallet itself holds. A failed read says so, since $0.00 would look like lost money. */
